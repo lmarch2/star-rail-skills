@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+.lumine2-colab*
+agy-colab-panel/
+node_modules/
+*.safetensors
+*.pt
+*.bin
+*.log
+/lumine2/data/
+/lumine2/runs/
+/lumine2/models/

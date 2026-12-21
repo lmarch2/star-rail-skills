@@ -1,0 +1,1067 @@
+diff --git a/CLI_GUIDE.md b/CLI_GUIDE.md
+new file mode 100644
+index 0000000..5572261
+--- /dev/null
++++ b/CLI_GUIDE.md
+@@ -0,0 +1,64 @@
++# agy-colab-panel 独立 CLI / macOS 版使用说明
++
++本分支在保持 100% 兼容原 Antigravity 2.0 Sidecar 插件的基础上，加入了原生 `node:http` 独立运行垫片（`sidecars/colab/sidecar-compat.mjs`）和命令行入口（`bin/colab-panel.mjs`），**无需 Antigravity 桌面端即可在 macOS / Linux 终端直接使用完整 Web 算力面板、后台 4 分钟保活、低频排队抢算力与 MCP 服务**。
++
++## 1. 安装全局命令（可选）
++
++```bash
++cd agy-colab-panel
++chmod +x bin/colab-panel.mjs
++npm link
++```
++
++或者不全局安装，直接用 `node bin/colab-panel.mjs <command>` 运行。
++
++## 2. 快速开始
++
++```bash
++# 1. 启动后台服务并打开本地 Web 算力面板（默认 http://127.0.0.1:18421）
++colab-panel start --open
++
++# 2. 导入 GCP OAuth 桌面端凭证（也可直接在 Web 面板右上角 ⚙ 导入）
++colab-panel config ~/Downloads/client_secret.json
++
++# 3. 弹出浏览器完成 Google OAuth 登录
++colab-panel login
++
++# 4. 查看余额、活跃实例、保活与抢卡状态
++colab-panel status
++```
++
++## 3. 常用 CLI 命令
++
++```bash
++colab-panel ui                            # 浏览器打开本地 Web 面板
++colab-panel specs                         # 列出账号可用 GPU/TPU/CPU 规格
++colab-panel snipe G4 --interval 30        # 后台低频排队抢 G4（支持 A100/H100/L4/T4/V6E1 等）
++colab-panel snipe A100 --high-mem         # 抢高内存 A100
++colab-panel snipe-status                  # 查看抢卡进度与日志
++colab-panel snipe-stop                    # 停止抢卡
++colab-panel keepalive on                  # 开启 4 分钟后台 WebSocket 保活
++colab-panel keepalive now                 # 立即触发一次保活心跳
++colab-panel delete runtimes/<id>          # 释放指定 Colab 实例
++colab-panel proxy detect                  # 自动检测本机免 TUN 代理端口
++colab-panel proxy set http://127.0.0.1:7897
++colab-panel logs -f                       # 实时查看后台日志
++colab-panel stop                          # 停止后台服务
++```
++
++## 4. 接入任意 CLI / AI 客户端的 MCP
++
++在 `agy` CLI / Claude Code / T3 Code 等客户端的 MCP 配置中加入：
++
++```json
++{
++  "mcpServers": {
++    "agy-colab-panel-sniper": {
++      "command": "colab-panel",
++      "args": ["mcp"]
++    }
++  }
++}
++```
++
++> 使用 `colab-panel mcp` 启动时会自动检测并拉起本地后台服务，无需手动先跑 `colab-panel start`。
+diff --git a/bin/colab-panel.mjs b/bin/colab-panel.mjs
+new file mode 100755
+index 0000000..629de73
+--- /dev/null
++++ b/bin/colab-panel.mjs
+@@ -0,0 +1,626 @@
++#!/usr/bin/env node
++import { spawn } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const REPO_ROOT = path.resolve(__dirname, '..');
++const MAIN_MJS = path.join(REPO_ROOT, 'sidecars', 'colab', 'main.mjs');
++const MCP_MJS = path.join(REPO_ROOT, 'sidecars', 'colab', 'mcp-server.mjs');
++
++const DATA_DIR =
++  process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR ||
++  path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-colab-panel');
++const LOG_PATH = path.join(DATA_DIR, 'standalone.log');
++
++const BRIDGE_CANDIDATES = [
++  process.env.AGY_COLAB_BRIDGE_PATH,
++  path.join(DATA_DIR, 'bridge.json'),
++  path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'agy-colab-panel', 'colab', 'data', 'bridge.json'),
++].filter(Boolean);
++
++function isPidAlive(pid) {
++  const num = Number(pid);
++  if (!Number.isInteger(num) || num <= 0) return false;
++  try {
++    process.kill(num, 0);
++    return true;
++  } catch (err) {
++    return err?.code === 'EPERM';
++  }
++}
++
++function readBridge() {
++  for (const filePath of BRIDGE_CANDIDATES) {
++    try {
++      if (!fs.existsSync(filePath)) continue;
++      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
++      if (parsed?.url && (!parsed.pid || isPidAlive(parsed.pid))) {
++        return { ...parsed, filePath };
++      }
++    } catch {}
++  }
++  return null;
++}
++
++async function pingBridge(bridge) {
++  if (!bridge?.url) return false;
++  try {
++    const headers = { 'Content-Type': 'application/json' };
++    if (bridge.token) headers['x-sidecar-token'] = bridge.token;
++    const res = await fetch(`${String(bridge.url).replace(/\/$/, '')}/api/status`, {
++      method: 'POST',
++      headers,
++      body: '{}',
++      signal: AbortSignal.timeout(2500),
++    });
++    return res.ok;
++  } catch {
++    return false;
++  }
++}
++
++async function callApi(endpoint, body = {}, { autoStart = true } = {}) {
++  let bridge = readBridge();
++  if (!bridge || !(await pingBridge(bridge))) {
++    if (!autoStart) {
++      throw new Error('后台服务未运行，请先执行 `colab-panel start`。');
++    }
++    bridge = await startDaemon({ quiet: true });
++  }
++
++  const url = `${String(bridge.url).replace(/\/$/, '')}${endpoint}`;
++  const headers = { 'Content-Type': 'application/json' };
++  if (bridge.token) headers['x-sidecar-token'] = bridge.token;
++
++  const res = await fetch(url, {
++    method: 'POST',
++    headers,
++    body: JSON.stringify(body || {}),
++    signal: AbortSignal.timeout(30_000),
++  });
++  const text = await res.text();
++  let json;
++  try {
++    json = text ? JSON.parse(text) : {};
++  } catch {
++    json = { raw: text };
++  }
++  if (!res.ok) {
++    throw new Error(json?.error || `HTTP ${res.status}`);
++  }
++  return json;
++}
++
++function openBrowser(url) {
++  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
++  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
++  const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
++  child.on('error', () => {});
++  child.unref();
++}
++
++async function startDaemon({ port, foreground = false, open = false, quiet = false } = {}) {
++  const existing = readBridge();
++  if (existing && (await pingBridge(existing))) {
++    if (!quiet) {
++      console.log(`Colab 算力面板已在运行 (PID: ${existing.pid || 'unknown'})`);
++      console.log(`Web UI: ${existing.url}`);
++    }
++    if (open) openBrowser(existing.url);
++    return existing;
++  }
++
++  fs.mkdirSync(DATA_DIR, { recursive: true });
++  const env = {
++    ...process.env,
++    AGY_COLAB_STANDALONE: '1',
++    NODE_USE_ENV_PROXY: '0',
++    ...(port !== undefined ? { AGY_COLAB_PORT: String(port) } : {}),
++  };
++
++  if (foreground) {
++    const child = spawn(process.execPath, [MAIN_MJS], {
++      stdio: 'inherit',
++      env,
++    });
++    child.on('exit', (code) => process.exit(code ?? 0));
++    if (open) {
++      const deadline = Date.now() + 8000;
++      const timer = setInterval(async () => {
++        const b = readBridge();
++        if (b && (await pingBridge(b))) {
++          clearInterval(timer);
++          openBrowser(b.url);
++        } else if (Date.now() > deadline) {
++          clearInterval(timer);
++        }
++      }, 250);
++      timer.unref();
++    }
++    return await new Promise(() => {});
++  }
++
++  const outFd = fs.openSync(LOG_PATH, 'a');
++  let spawnedPid = 0;
++  try {
++    const child = spawn(process.execPath, [MAIN_MJS], {
++      detached: true,
++      stdio: ['ignore', outFd, outFd],
++      env,
++    });
++    spawnedPid = child.pid || 0;
++    child.unref();
++  } finally {
++    fs.closeSync(outFd);
++  }
++
++  const deadline = Date.now() + 10_000;
++  while (Date.now() < deadline) {
++    const bridge = readBridge();
++    if (bridge && (!spawnedPid || Number(bridge.pid) === spawnedPid) && (await pingBridge(bridge))) {
++      if (!quiet) {
++        console.log(`Colab 算力面板已启动 (PID: ${bridge.pid})`);
++        console.log(`Web UI: ${bridge.url}`);
++        console.log(`Log:    ${LOG_PATH}`);
++      }
++      if (open) openBrowser(bridge.url);
++      return bridge;
++    }
++    await new Promise((r) => setTimeout(r, 200));
++  }
++
++  throw new Error(`后台服务启动超时，请查看日志：${LOG_PATH}`);
++}
++
++async function stopDaemon({ quiet = false } = {}) {
++  const bridge = readBridge();
++  if (!bridge || !bridge.pid) {
++    if (!quiet) console.log('Colab 算力面板当前未运行。');
++    return false;
++  }
++
++  const pid = Number(bridge.pid);
++  try {
++    process.kill(pid, 'SIGTERM');
++  } catch (err) {
++    if (err?.code !== 'ESRCH') throw err;
++  }
++
++  const deadline = Date.now() + 5000;
++  while (Date.now() < deadline && isPidAlive(pid)) {
++    await new Promise((r) => setTimeout(r, 150));
++  }
++  if (isPidAlive(pid)) {
++    try {
++      process.kill(pid, 'SIGKILL');
++    } catch {}
++  }
++
++  try {
++    if (bridge.filePath && fs.existsSync(bridge.filePath)) {
++      const current = JSON.parse(fs.readFileSync(bridge.filePath, 'utf8'));
++      if (Number(current?.pid) === pid) fs.unlinkSync(bridge.filePath);
++    }
++  } catch {}
++
++  if (!quiet) console.log(`Colab 算力面板已停止 (PID: ${pid})。`);
++  return true;
++}
++
++function parseFlags(argv) {
++  const positionals = [];
++  const flags = {};
++  for (let i = 0; i < argv.length; i += 1) {
++    const arg = argv[i];
++    if (arg === '--') {
++      positionals.push(...argv.slice(i + 1));
++      break;
++    }
++    if (arg.startsWith('--')) {
++      const eqIdx = arg.indexOf('=');
++      if (eqIdx !== -1) {
++        flags[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
++      } else {
++        const key = arg.slice(2);
++        const next = argv[i + 1];
++        if (next !== undefined && !next.startsWith('-')) {
++          flags[key] = next;
++          i += 1;
++        } else {
++          flags[key] = true;
++        }
++      }
++    } else if (arg.startsWith('-') && arg.length === 2) {
++      const key = arg.slice(1);
++      const next = argv[i + 1];
++      if (next !== undefined && !next.startsWith('-')) {
++        flags[key] = next;
++        i += 1;
++      } else {
++        flags[key] = true;
++      }
++    } else {
++      positionals.push(arg);
++    }
++  }
++  return { positionals, flags };
++}
++
++function printHelp() {
++  console.log(`agy-colab-panel 独立 CLI（无需 Antigravity 桌面端）
++
++用法:
++  colab-panel <command> [options]
++
++服务与界面:
++  start [--port 18421] [--foreground] [--open]   启动后台服务（保活/抢卡/Web UI/MCP 桥接）
++  stop                                           停止后台服务
++  restart [--port 18421]                         重启后台服务
++  ui | open                                      在浏览器中打开本地 Web 算力面板
++  logs [-n 50] [-f]                              查看后台运行日志
++  mcp                                            以 stdio 模式运行 MCP Server（自动拉起后台服务）
++
++认证与配置:
++  config <client_secret.json> [--project <id>]   导入 GCP OAuth 桌面端凭证文件
++  login                                          打开浏览器完成 Google OAuth 登录
++  logout                                         退出当前 Google 账号
++
++算力监控、保活与抢卡:
++  status | overview [--json]                     查看余额、订阅等级、运行实例、保活与抢卡状态
++  specs [--json]                                 列出当前账号可用的 GPU / TPU / CPU 规格
++  snipe <gpu> [--high-mem] [--interval 30]       启动低频排队抢算力（如 G4 / H100 / A100 / L4 / T4）
++  snipe-status [--json]                          查看抢算力队列进度与日志
++  snipe-stop                                     停止抢算力队列
++  keepalive [on|off|now]                         开关 4 分钟后台保活，或立即触发一次心跳
++  delete <runtime-name>                          释放指定的 Colab 运行时实例
++
++免 TUN 代理:
++  proxy [status|detect|set <url>|off|test [url]] 查看/自动检测/设置/测试独立代理
++
++全局参数:
++  --json                                         以原始 JSON 格式输出结果
++  -h, --help                                     显示此帮助
++`);
++}
++
++function formatGiB(bytes) {
++  const num = Number(bytes);
++  if (!Number.isFinite(num) || num < 0) return '';
++  return `${(num / (1024 ** 3)).toFixed(1)}G`;
++}
++
++function extractRegion(url) {
++  const match = String(url || '').match(/\.([a-z0-9-]+)\.prod\.r\.colab\.dev/i);
++  return match ? match[1] : '';
++}
++
++function formatTier(tier) {
++  const map = {
++    SUBSCRIPTION_TIER_PRO_PLUS: 'Colab Pro+',
++    SUBSCRIPTION_TIER_PRO: 'Colab Pro',
++    SUBSCRIPTION_TIER_NONE: 'Free',
++  };
++  return map[tier] || tier || '未知';
++}
++
++function formatOverview(data, bridge) {
++  console.log(`服务地址: ${bridge?.url || '未运行'} (PID: ${bridge?.pid || '-'})`);
++  if (!data?.authenticated && data?.ok === false) {
++    console.log(`登录状态: 未登录 (${data.error || '请先执行 colab-panel config & colab-panel login'})`);
++    return;
++  }
++
++  const sub = data.subscription || {};
++  const ccu = data.ccu_info || {};
++  const rawBal = ccu.balance ?? ccu.remaining_cu ?? sub.remaining_cu;
++  const bal = rawBal !== undefined && rawBal !== null ? `${Number(rawBal).toFixed(2)} CU` : '未知';
++  const rate =
++    ccu.hourly_rate !== undefined && ccu.hourly_rate !== null && Number(ccu.hourly_rate) > 0
++      ? ` | 当前消耗: ${Number(ccu.hourly_rate).toFixed(2)} CU/h`
++      : '';
++  const tier = formatTier(sub.tier_label || sub.tier || ccu.tier);
++  console.log(`账号订阅: ${tier} | 剩余算力: ${bal}${rate}`);
++
++  const runtimes = Array.isArray(data.runtimes) ? data.runtimes : [];
++  console.log(`活跃实例: ${runtimes.length} 个`);
++  for (const rt of runtimes) {
++    const name = rt.short_name || rt.name || '-';
++    const spec = rt.runtimeSpec || {};
++    const acc =
++      spec.accelerator && spec.accelerator !== 'NONE'
++        ? spec.accelerator
++        : rt.accelerator || String(spec.variant || 'CPU').replace(/^VARIANT_/, '');
++    const shape = String(spec.shape || rt.shape || '').replace(/^SHAPE_/, '');
++    const region = extractRegion(rt.connectionInfo?.url) || rt.region || '';
++    const mem = rt.resources?.memory;
++    const ram =
++      mem && mem.totalBytes
++        ? `RAM ${formatGiB(mem.totalBytes - (mem.freeBytes || 0))}/${formatGiB(mem.totalBytes)}`
++        : '';
++    const gpu0 = Array.isArray(rt.resources?.gpus) ? rt.resources.gpus[0] : null;
++    const gpu = gpu0
++      ? `${gpu0.name} VRAM ${formatGiB(gpu0.memoryUsedBytes || 0)}/${formatGiB(gpu0.memoryTotalBytes || 0)} (${Math.round(gpu0.gpuUtilization || 0)}%)`
++      : '';
++    const extra = [shape, region, gpu, ram].filter(Boolean).join(' | ');
++    console.log(`  - ${name} [${acc}]${extra ? ` (${extra})` : ''}`);
++  }
++
++  const ka = data.keep_alive_stats || {};
++  console.log(
++    `后台保活: ${data.keep_alive_enabled === false ? '已关闭' : '已开启 (每 4 分钟)'}` +
++      (ka.runs ? ` | 已巡检 ${ka.runs} 次` : '') +
++      (ka.last_ok_at ? ` | 上次成功 ${ka.last_ok_at}` : '')
++  );
++
++  const q = data.queue || {};
++  if (q.running) {
++    const target = q.target ? `${q.target.accelerator || q.target.variant} (${q.target.shape})` : '';
++    console.log(`抢卡队列: 运行中 -> ${target} | 已尝试 ${q.attempts || 0} 次 | ${q.status_text || ''}`);
++  } else {
++    console.log(`抢卡队列: 空闲${q.status_text ? ` (${q.status_text})` : ''}`);
++  }
++
++  if (data.errors && data.errors.length) {
++    console.log(`接口告警: ${data.errors.join('; ')}`);
++  }
++}
++
++async function main() {
++  const { positionals, flags } = parseFlags(process.argv.slice(2));
++  const cmd = positionals[0];
++  const asJson = Boolean(flags.json);
++
++  if (!cmd || cmd === 'help' || flags.h || flags.help) {
++    printHelp();
++    return;
++  }
++
++  if (cmd === 'start') {
++    const port = flags.port !== undefined ? Number(flags.port) : flags.p !== undefined ? Number(flags.p) : undefined;
++    await startDaemon({
++      port,
++      foreground: Boolean(flags.foreground || flags.f),
++      open: Boolean(flags.open || flags.o),
++    });
++    return;
++  }
++
++  if (cmd === 'stop') {
++    await stopDaemon();
++    return;
++  }
++
++  if (cmd === 'restart') {
++    const port = flags.port !== undefined ? Number(flags.port) : flags.p !== undefined ? Number(flags.p) : undefined;
++    await stopDaemon({ quiet: true });
++    await startDaemon({ port, open: Boolean(flags.open || flags.o) });
++    return;
++  }
++
++  if (cmd === 'ui' || cmd === 'open') {
++    const bridge = await startDaemon({ quiet: true });
++    console.log(`正在打开本地 Web 面板: ${bridge.url}`);
++    openBrowser(bridge.url);
++    return;
++  }
++
++  if (cmd === 'mcp') {
++    const child = spawn(process.execPath, [MCP_MJS], {
++      stdio: 'inherit',
++      env: {
++        ...process.env,
++        AGY_COLAB_AUTOSTART: '1',
++        NODE_USE_ENV_PROXY: '0',
++      },
++    });
++    child.on('exit', (code) => process.exit(code ?? 0));
++    return;
++  }
++
++  if (cmd === 'logs') {
++    if (!fs.existsSync(LOG_PATH)) {
++      console.log(`日志文件尚不存在：${LOG_PATH}`);
++      return;
++    }
++    const lines = Number(flags.n || flags.lines || 50);
++    const args = [flags.f || flags.follow ? '-f' : null, '-n', String(lines), LOG_PATH].filter(Boolean);
++    const child = spawn('tail', args, { stdio: 'inherit' });
++    child.on('exit', (code) => process.exit(code ?? 0));
++    return;
++  }
++
++  if (cmd === 'config') {
++    const secretFile = positionals[1];
++    if (!secretFile) {
++      throw new Error('请提供 client_secret.json 文件路径，例如: colab-panel config ~/Downloads/client_secret.json');
++    }
++    const resolved = path.resolve(secretFile);
++    if (!fs.existsSync(resolved)) {
++      throw new Error(`找不到文件: ${resolved}`);
++    }
++    const rawJson = fs.readFileSync(resolved, 'utf8');
++    const res = await callApi('/api/config/save', {
++      raw_secret_json: rawJson,
++      ...(flags.project ? { quota_project_id: String(flags.project) } : {}),
++    });
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else if (res.ok === false) {
++      throw new Error(res.error || '配置保存失败');
++    } else {
++      console.log('OAuth 凭证已导入成功。下一步执行 `colab-panel login` 完成授权登录。');
++    }
++    return;
++  }
++
++  if (cmd === 'login') {
++    const res = await callApi('/api/auth/login', {});
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else if (res.ok === false) {
++      throw new Error(res.error || '发起登录失败');
++    } else {
++      console.log('已打开浏览器进行 Google OAuth 授权。如果浏览器未自动弹出，请手动访问：');
++      const url = res.auth_url || res.authUrl;
++      if (url) console.log(url);
++      console.log('授权完成后可执行 `colab-panel status` 查看算力余额与实例。');
++    }
++    return;
++  }
++
++  if (cmd === 'logout') {
++    const res = await callApi('/api/auth/logout', {});
++    console.log(asJson ? JSON.stringify(res, null, 2) : '已退出 Google 账号登录。');
++    return;
++  }
++
++  if (cmd === 'status' || cmd === 'overview') {
++    const bridge = readBridge();
++    const authStatus = await callApi('/api/ai/status', {}, { autoStart: true });
++    const activeBridge = readBridge() || bridge;
++    if (!authStatus.authenticated) {
++      if (asJson) {
++        console.log(JSON.stringify({ bridge: activeBridge, ...authStatus }, null, 2));
++      } else {
++        console.log(`服务地址: ${activeBridge?.url} (PID: ${activeBridge?.pid})`);
++        console.log(`凭证配置: ${authStatus.configured ? '已导入 client_secret.json' : '未配置（请先执行 colab-panel config <client_secret.json>）'}`);
++        console.log(`登录状态: 未登录（请执行 colab-panel login）`);
++      }
++      return;
++    }
++    const overview = await callApi('/api/ai/overview', { manual: true });
++    if (asJson) {
++      console.log(JSON.stringify(overview, null, 2));
++    } else {
++      formatOverview(overview, activeBridge);
++    }
++    return;
++  }
++
++  if (cmd === 'specs') {
++    const res = await callApi('/api/ai/specs', {});
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++      return;
++    }
++    const specs = res.specs || [];
++    if (!specs.length) {
++      console.log('未获取到可用算力规格（请确认已登录）。');
++      return;
++    }
++    console.log(`可用规格 (${specs.length}):`);
++    for (const s of specs) {
++      console.log(`  - ${s.accelerator} | ${s.variant} | ${s.shape}${s.eligible === false ? ' [不可用]' : ''}`);
++    }
++    return;
++  }
++
++  if (cmd === 'snipe') {
++    const accelerator = positionals[1];
++    if (!accelerator) {
++      throw new Error('请指定目标加速器，例如: colab-panel snipe G4 --interval 30');
++    }
++    const shape = flags['high-mem'] || flags.highmem ? 'HIGHMEM' : String(flags.shape || 'STANDARD');
++    const interval = Number(flags.interval || flags.i || 30);
++    const variant = flags.variant ? String(flags.variant) : 'DEFAULT';
++    const res = await callApi('/api/ai/queue/start', { accelerator, shape, variant, interval });
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else if (res.ok === false) {
++      throw new Error(res.error || '启动抢卡失败');
++    } else {
++      console.log(`已启动后台抢算力队列：${accelerator} (${shape})，间隔 ${interval}s。`);
++      console.log('可用 `colab-panel snipe-status` 查看进度，或 `colab-panel snipe-stop` 停止。');
++    }
++    return;
++  }
++
++  if (cmd === 'snipe-status') {
++    const res = await callApi('/api/ai/queue/status', {});
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else {
++      const q = res.queue || {};
++      console.log(`运行状态: ${q.running ? '排队中' : '未运行'} | 状态说明: ${q.status_text || '-'}`);
++      if (q.target) console.log(`目标规格: ${q.target.accelerator} / ${q.target.shape} (间隔 ${q.interval}s)`);
++      console.log(`已尝试次数: ${q.attempts || 0}`);
++      if (q.last_error) console.log(`最近错误: ${q.last_error}`);
++      if (q.acquired_runtime) console.log(`已抢到实例: ${JSON.stringify(q.acquired_runtime)}`);
++      const logs = Array.isArray(q.logs) ? q.logs.slice(-8) : [];
++      if (logs.length) {
++        console.log('最近日志:');
++        for (const item of logs) {
++          console.log(`  [${item.time || ''}] ${item.msg || item.message || JSON.stringify(item)}`);
++        }
++      }
++    }
++    return;
++  }
++
++  if (cmd === 'snipe-stop') {
++    const res = await callApi('/api/ai/queue/stop', {});
++    console.log(asJson ? JSON.stringify(res, null, 2) : '已停止后台抢算力队列。');
++    return;
++  }
++
++  if (cmd === 'keepalive') {
++    const sub = (positionals[1] || 'now').toLowerCase();
++    let payload;
++    if (sub === 'on' || sub === 'enable') payload = { enabled: true, trigger: true };
++    else if (sub === 'off' || sub === 'disable') payload = { enabled: false, trigger: false };
++    else payload = { trigger: true };
++    const res = await callApi('/api/ai/runtime/keepalive', payload);
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else {
++      console.log(`后台保活: ${res.keep_alive_enabled ? '已开启' : '已关闭'}${res.message ? ` | ${res.message}` : ''}`);
++    }
++    return;
++  }
++
++  if (cmd === 'delete' || cmd === 'rm') {
++    const name = positionals[1];
++    if (!name) throw new Error('请指定实例名称，例如: colab-panel delete runtimes/xxx');
++    const res = await callApi('/api/ai/runtime/delete', { name });
++    if (asJson) {
++      console.log(JSON.stringify(res, null, 2));
++    } else if (res.ok === false) {
++      throw new Error(res.error || '释放实例失败');
++    } else {
++      console.log(`已释放实例: ${res.deleted || name}`);
++    }
++    return;
++  }
++
++  if (cmd === 'proxy') {
++    const sub = (positionals[1] || 'status').toLowerCase();
++    let res;
++    if (sub === 'status') {
++      res = await callApi('/api/proxy/status', {});
++    } else if (sub === 'detect') {
++      res = await callApi('/api/proxy/detect', {});
++    } else if (sub === 'set') {
++      const proxyUrl = positionals[2];
++      if (!proxyUrl) throw new Error('请提供代理地址，例如: colab-panel proxy set http://127.0.0.1:7897');
++      res = await callApi('/api/proxy/save', { proxy_enabled: true, proxy_url: proxyUrl });
++    } else if (sub === 'off' || sub === 'disable') {
++      res = await callApi('/api/proxy/save', { proxy_enabled: false });
++    } else if (sub === 'test') {
++      res = await callApi('/api/proxy/test', positionals[2] ? { proxy_url: positionals[2] } : {});
++    } else {
++      throw new Error(`未知 proxy 子命令: ${sub}（支持 status / detect / set / off / test）`);
++    }
++    console.log(JSON.stringify(res, null, 2));
++    return;
++  }
++
++  throw new Error(`未知命令: ${cmd}。执行 \`colab-panel --help\` 查看全部命令。`);
++}
++
++main().catch((err) => {
++  console.error(`错误: ${err?.message || err}`);
++  process.exit(1);
++});
+diff --git a/package.json b/package.json
+new file mode 100644
+index 0000000..63f05cc
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,13 @@
++{
++  "name": "agy-colab-panel-cli",
++  "version": "1.3.0-cli.1",
++  "description": "Standalone CLI, local Web UI, background keep-alive, GPU sniper, and MCP bridge for Google Colab (adapted from cyscjl/agy-colab-panel)",
++  "type": "module",
++  "bin": {
++    "colab-panel": "./bin/colab-panel.mjs"
++  },
++  "engines": {
++    "node": ">=18"
++  },
++  "license": "MIT"
++}
+diff --git a/sidecars/colab/main.mjs b/sidecars/colab/main.mjs
+index 4fc35e2..695d1fa 100644
+--- a/sidecars/colab/main.mjs
++++ b/sidecars/colab/main.mjs
+@@ -5,7 +5,8 @@ import http from 'node:http';
+ import os from 'node:os';
+ import path from 'node:path';
+ import { fileURLToPath } from 'node:url';
+-import { SidecarApp } from 'sidecar_sdk';
++import { loadSidecarApp } from './sidecar-compat.mjs';
++const { SidecarApp, isStandalone } = await loadSidecarApp();
+ import { getDevToolsPortFile, startNativeOverviewIntegration } from './native-overview.mjs';
+ import { inspectOverviewShortcuts, setOverviewShortcutsEnabled } from './overview-launcher.mjs';
+ import {
+@@ -1507,7 +1508,7 @@ const apiHandlers = {
+ function loadOverviewPref() {
+   const raw = readJsonSafe(OVERVIEW_PREF_PATH, null);
+   return {
+-    enabled: raw?.enabled !== false,
++    enabled: raw === null ? !isStandalone : raw.enabled !== false,
+     patchedBySelf: Array.isArray(raw?.patchedBySelf)
+       ? raw.patchedBySelf.filter((p) => typeof p === 'string' && p.trim())
+       : [],
+@@ -1591,9 +1592,19 @@ async function getOverviewEmbedStatus({ forceInspect = false } = {}) {
+ 
+ ensureOverviewState();
+ const stopBackgroundKeepAlive = startBackgroundKeepAliveLoop();
++function cleanupBridgeIfOwned() {
++  try {
++    const existing = readJsonSafe(BRIDGE_PATH, null);
++    if (existing && Number(existing.pid) === process.pid && fs.existsSync(BRIDGE_PATH)) {
++      fs.unlinkSync(BRIDGE_PATH);
++    }
++  } catch {}
++}
++
+ for (const sig of ['SIGINT', 'SIGTERM']) {
+   process.on(sig, async () => {
+     stopBackgroundKeepAlive();
++    cleanupBridgeIfOwned();
+     await stopOverviewIfRunning();
+     process.exit(0);
+   });
+@@ -1843,13 +1854,18 @@ app.run().then((server) => {
+   const actualPort = server?.address?.()?.port || Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
+   if (actualPort) {
+     try {
++      const baseUrl = `http://127.0.0.1:${actualPort}`;
+       writeJsonSafe(BRIDGE_PATH, {
+-        url: `http://127.0.0.1:${actualPort}`,
++        url: baseUrl,
+         token: process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '',
+         pid: process.pid,
++        standalone: isStandalone,
+         updatedAt: new Date().toISOString(),
+       });
+-      logSidecar('info', 'bridge', `AI control bridge ready on http://127.0.0.1:${actualPort} (${BRIDGE_PATH})`);
++      logSidecar('info', 'bridge', `AI control bridge ready on ${baseUrl} (${BRIDGE_PATH})`);
++      if (isStandalone) {
++        logSidecar('info', 'standalone', `Web UI ready at ${baseUrl}`);
++      }
+     } catch (err) {
+       logSidecar('warn', 'bridge', `failed to write bridge.json: ${err?.message || err}`);
+     }
+diff --git a/sidecars/colab/mcp-server.mjs b/sidecars/colab/mcp-server.mjs
+index 1849e4b..6fc88d6 100644
+--- a/sidecars/colab/mcp-server.mjs
++++ b/sidecars/colab/mcp-server.mjs
+@@ -1,7 +1,16 @@
++import { spawn } from 'node:child_process';
+ import fs from 'node:fs';
+ import os from 'node:os';
+ import path from 'node:path';
+ import readline from 'node:readline';
++import { fileURLToPath } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const MAIN_MJS_PATH = path.join(__dirname, 'main.mjs');
++const STANDALONE_DATA_DIR =
++  process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR ||
++  path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-colab-panel');
++const STANDALONE_LOG_PATH = path.join(STANDALONE_DATA_DIR, 'standalone.log');
+ 
+ const BRIDGE_CANDIDATES = [
+   process.env.AGY_COLAB_BRIDGE_PATH,
+@@ -9,25 +18,73 @@ const BRIDGE_CANDIDATES = [
+   path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-colab-panel', 'bridge.json'),
+ ].filter(Boolean);
+ 
++function isPidAlive(pid) {
++  const num = Number(pid);
++  if (!Number.isInteger(num) || num <= 0) return true;
++  try {
++    process.kill(num, 0);
++    return true;
++  } catch (err) {
++    return err?.code === 'EPERM';
++  }
++}
++
+ function loadBridge() {
++  let fallback = null;
+   for (const filePath of BRIDGE_CANDIDATES) {
+     try {
+       if (fs.existsSync(filePath)) {
+         const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+         if (parsed && parsed.url) {
+-          return { ...parsed, filePath };
++          const entry = { ...parsed, filePath };
++          if (isPidAlive(parsed.pid)) {
++            return entry;
++          }
++          if (!fallback) fallback = entry;
+         }
+       }
+     } catch {}
+   }
++  return fallback && isPidAlive(fallback.pid) ? fallback : null;
++}
++
++async function ensureBridgeReady() {
++  let bridge = loadBridge();
++  if (bridge) return bridge;
++
++  if (process.env.AGY_COLAB_AUTOSTART === '1' && fs.existsSync(MAIN_MJS_PATH)) {
++    fs.mkdirSync(STANDALONE_DATA_DIR, { recursive: true });
++    const outFd = fs.openSync(STANDALONE_LOG_PATH, 'a');
++    try {
++      const child = spawn(process.execPath, [MAIN_MJS_PATH], {
++        detached: true,
++        stdio: ['ignore', outFd, outFd],
++        env: {
++          ...process.env,
++          AGY_COLAB_STANDALONE: '1',
++          NODE_USE_ENV_PROXY: '0',
++        },
++      });
++      child.unref();
++    } finally {
++      fs.closeSync(outFd);
++    }
++
++    const deadline = Date.now() + 8000;
++    while (Date.now() < deadline) {
++      bridge = loadBridge();
++      if (bridge) return bridge;
++      await new Promise((r) => setTimeout(r, 200));
++    }
++  }
+   return null;
+ }
+ 
+ async function callSidecar(endpoint, body = {}) {
+-  const bridge = loadBridge();
++  const bridge = await ensureBridgeReady();
+   if (!bridge) {
+     throw new Error(
+-      'Colab 算力面板 Sidecar 尚未写入 bridge.json，请确认 agy-colab-panel 插件已启用且已重载。'
++      'Colab 算力面板后台服务未运行（未找到有效的 bridge.json）。请运行 `colab-panel start` 启动独立后台服务，或在 Antigravity 桌面端启用 agy-colab-panel 插件。'
+     );
+   }
+   const url = `${String(bridge.url).replace(/\/$/, '')}${endpoint}`;
+diff --git a/sidecars/colab/sidecar-compat.mjs b/sidecars/colab/sidecar-compat.mjs
+new file mode 100644
+index 0000000..f8afb8a
+--- /dev/null
++++ b/sidecars/colab/sidecar-compat.mjs
+@@ -0,0 +1,178 @@
++import crypto from 'node:crypto';
++import http from 'node:http';
++
++const MAX_BODY_BYTES = 2 * 1024 * 1024;
++
++function readJsonBody(req) {
++  return new Promise((resolve, reject) => {
++    const chunks = [];
++    let total = 0;
++    req.on('data', (chunk) => {
++      total += chunk.length;
++      if (total > MAX_BODY_BYTES) {
++        const err = new Error('Request body too large');
++        err.status = 413;
++        reject(err);
++        req.destroy();
++        return;
++      }
++      chunks.push(chunk);
++    });
++    req.on('end', () => {
++      if (chunks.length === 0) {
++        resolve({});
++        return;
++      }
++      const raw = Buffer.concat(chunks).toString('utf8').trim();
++      if (!raw) {
++        resolve({});
++        return;
++      }
++      try {
++        resolve(JSON.parse(raw));
++      } catch {
++        const err = new Error('Invalid JSON body');
++        err.status = 400;
++        reject(err);
++      }
++    });
++    req.on('error', reject);
++  });
++}
++
++function injectSidecarShim(html, token) {
++  const safeToken = JSON.stringify(String(token || ''));
++  const shim = `<script>(function(){if(window.sidecar&&typeof window.sidecar.fetch==='function')return;var t=${safeToken};window.sidecar={standalone:true,fetch:function(u,o){var opts=Object.assign({},o||{});var h=new Headers(opts.headers||{});if(t)h.set('x-sidecar-token',t);opts.headers=h;return fetch(u,opts);}};})();</script>`;
++  if (html.includes('</head>')) {
++    return html.replace('</head>', `${shim}\n</head>`);
++  }
++  return `${shim}\n${html}`;
++}
++
++function listenOnPort(server, host, port) {
++  return new Promise((resolve, reject) => {
++    const onError = (err) => {
++      server.off('listening', onListening);
++      reject(err);
++    };
++    const onListening = () => {
++      server.off('error', onError);
++      resolve(server);
++    };
++    server.once('error', onError);
++    server.once('listening', onListening);
++    server.listen(port, host);
++  });
++}
++
++export class StandaloneSidecarApp {
++  constructor() {
++    this._pages = new Map();
++    this._apis = new Map();
++    this._token =
++      process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN ||
++      process.env.AGY_COLAB_TOKEN ||
++      crypto.randomBytes(24).toString('hex');
++    process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN = this._token;
++    this._server = null;
++  }
++
++  page(routePath, handler) {
++    this._pages.set(routePath, handler);
++    return this;
++  }
++
++  api(routePath, handler) {
++    this._apis.set(routePath, handler);
++    return this;
++  }
++
++  async run() {
++    const host = process.env.AGY_COLAB_HOST || '127.0.0.1';
++    const rawPort = process.env.AGY_COLAB_PORT ?? process.env.ANTIGRAVITY_SIDECAR_WEB_PORT ?? '18421';
++    const requestedPort = Number.isFinite(Number(rawPort)) ? Math.max(0, Math.floor(Number(rawPort))) : 18421;
++    const strictPort = process.env.AGY_COLAB_STRICT_PORT === '1';
++
++    const server = http.createServer(async (req, res) => {
++      try {
++        const reqUrl = new URL(req.url || '/', `http://${host}`);
++        const pathname = reqUrl.pathname;
++
++        if (req.method === 'GET' && this._pages.has(pathname)) {
++          const rawHtml = await this._pages.get(pathname)(req, res);
++          const html = injectSidecarShim(String(rawHtml ?? ''), this._token);
++          res.writeHead(200, {
++            'Content-Type': 'text/html; charset=utf-8',
++            'Cache-Control': 'no-store',
++          });
++          res.end(html);
++          return;
++        }
++
++        if (this._apis.has(pathname)) {
++          if (this._token) {
++            const incoming = String(req.headers['x-sidecar-token'] || '');
++            if (incoming !== this._token) {
++              res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
++              res.end(JSON.stringify({ ok: false, error: 'Forbidden: invalid sidecar token' }));
++              return;
++            }
++          }
++
++          if (req.method !== 'POST' && req.method !== 'GET') {
++            res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
++            res.end(JSON.stringify({ ok: false, error: `Method ${req.method} not allowed` }));
++            return;
++          }
++
++          const body = req.method === 'POST' ? await readJsonBody(req) : {};
++          const result = await this._apis.get(pathname)(body, req);
++          res.writeHead(200, {
++            'Content-Type': 'application/json; charset=utf-8',
++            'Cache-Control': 'no-store',
++          });
++          res.end(JSON.stringify(result === undefined ? {} : result));
++          return;
++        }
++
++        if (req.method === 'GET' && pathname === '/healthz') {
++          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
++          res.end(JSON.stringify({ ok: true, pid: process.pid, standalone: true }));
++          return;
++        }
++
++        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
++        res.end(JSON.stringify({ ok: false, error: `Not Found: ${pathname}` }));
++      } catch (err) {
++        const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
++        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
++        res.end(JSON.stringify({ ok: false, error: err?.message || String(err) }));
++      }
++    });
++
++    try {
++      await listenOnPort(server, host, requestedPort);
++    } catch (err) {
++      if (err?.code === 'EADDRINUSE' && requestedPort !== 0 && !strictPort) {
++        await listenOnPort(server, host, 0);
++      } else {
++        throw err;
++      }
++    }
++
++    this._server = server;
++    return server;
++  }
++}
++
++export async function loadSidecarApp() {
++  if (process.env.AGY_COLAB_STANDALONE !== '1') {
++    try {
++      const mod = await import('sidecar_sdk');
++      if (mod?.SidecarApp) {
++        return { SidecarApp: mod.SidecarApp, isStandalone: false };
++      }
++    } catch {}
++  }
++  return { SidecarApp: StandaloneSidecarApp, isStandalone: true };
++}

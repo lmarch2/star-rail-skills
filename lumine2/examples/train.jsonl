@@ -1,0 +1,2 @@
+{"episode_id":"walk","ts_ms":0,"instruction":"走到门前停下","frame":"frames/0.jpg","action":{"dx":0,"dy":0,"wheel":0,"slices":["W","W","W","W","W","W"]}}
+{"episode_id":"walk","ts_ms":200,"instruction":"走到门前停下","frame":"frames/1.jpg","action":{"dx":0,"dy":0,"wheel":0,"slices":["","","","","",""]}}
