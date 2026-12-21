@@ -1,0 +1,16 @@
+upstream/
+outputs/
+.venv/
+__pycache__/
+.pytest_cache/
+*.log
+*.pid
+*.jsonl
+*.jpg
+*.png
+*.webp
+execution_data/
+recordings/
+frames/
+VLX-Decide-1.0-2B/
+accel_summary.json

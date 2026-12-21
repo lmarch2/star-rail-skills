@@ -13,11 +13,13 @@ python train/colab_train_hsr_lora.py --dataset-dir examples --prompt-file exampl
 python -m pytest -q train/test_offline.py
 ```
 
-预期看到 `train_windows` 为 1、`DRY_RUN OK` 和两项测试通过。dry-run 只做分窗统计并打印目标层表达式，不打开图片、不加载模型。测试另行检查动作编码和微型权重合并。样例中的图片路径是占位符。
+预期看到 `train_windows` 为 1、`DRY_RUN OK` 和三项测试通过。dry-run 只做分窗统计并打印目标层表达式，不打开图片、不加载模型。测试另行检查动作编码和微型权重合并。样例中的图片路径是占位符。
 
 ## 准备自己的数据
 
-在 `data/` 下建立 `train.jsonl`、可选的 `val.jsonl` 和 `frames/`。照 [两帧样本](examples/train.jsonl) 每行写一帧。
+**从 Windows 录制数据开始**。按 [Windows 说明](../windows/) 安装 Lumine2 扩展，在上游 client 目录执行 `python hsr_dataset_builder.py --root recordings --profile 3d_only`。将完整 recordings 目录保留在本机或复制到训练机，训练时把 `--dataset-dir` 指向其中的 `built_dataset`。脚本直接读取 image、episode 和已编码的 action，按文件顺序分组，图片相对于 recordings 查找。只复制 JSONL 会丢失图片。构建器按片段划分验证集，正式评估还需按路线隔离。
+
+**手工准备数据**。在 `data/` 下建立 `train.jsonl`、可选的 `val.jsonl` 和 `frames/`。照 [两帧样本](examples/train.jsonl) 每行写一帧。
 
 | 字段 | 约定 |
 | --- | --- |

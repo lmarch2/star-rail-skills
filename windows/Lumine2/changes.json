@@ -1,0 +1,320 @@
+{
+  "base": "149cc3eef35ed3289e6f9b0322eeb4cd749dea47",
+  "files": {
+    "client/lumine2_client/cli.py": {
+      "sha256": "20f4eec30765e2d2c3309bd71aafdb1f9421c5a0dcaf5ad149a3155654b9f026",
+      "edits": [
+        [
+          30,
+          30,
+          [
+            "    for flag in (\"hybrid-thinking\", \"reset-on-start\"):\n",
+            "        parser.add_argument(\"--\"+flag, action=argparse.BooleanOptionalAction)\n",
+            "    parser.add_argument(\"--think-every\", type=int)\n",
+            "    parser.add_argument(\"--think-on-stuck\", type=int)\n"
+          ]
+        ],
+        [
+          133,
+          134,
+          [
+            "            if args.reset_on_start:\n",
+            "                model.reset()\n"
+          ]
+        ]
+      ]
+    },
+    "client/lumine2_client/config.py": {
+      "sha256": "3a11c9abbf97659d8355fb4baeb744bdd40814a2a2dd7023cd27a08c57b8c030",
+      "edits": [
+        [
+          13,
+          14,
+          [
+            "CADENCE_DEFAULTS = dict(hybrid_thinking=False, reset_on_start=True, think_every=35, think_on_stuck=4)\n",
+            "GAME_CONFIG_FIELDS = set(CADENCE_DEFAULTS) | {\"instruction\", \"process_name\", \"handoff_release_keys\"}\n"
+          ]
+        ],
+        [
+          73,
+          73,
+          [
+            "    for key, default in CADENCE_DEFAULTS.items():\n",
+            "        value = getattr(args, key, None)\n",
+            "        if value is None:\n",
+            "            value = game_config.get(key, default)\n",
+            "        if type(value) is not type(default) or (type(value) is int and value < 1):\n",
+            "            raise ValueError(f\"Invalid {key}: {value!r}\")\n",
+            "        setattr(args, key, value)\n"
+          ]
+        ]
+      ]
+    },
+    "client/lumine2_client/model/client.py": {
+      "sha256": "1e72f7015238e49b562f0a1ef5c4da9e4137fce8fbfb76111c032cee8d102186",
+      "edits": [
+        [
+          68,
+          68,
+          [
+            "        self.server_hybrid_action_only = False\n"
+          ]
+        ],
+        [
+          160,
+          160,
+          [
+            "        self.server_hybrid_action_only = health.get(\"hybrid_action_only\") is True\n"
+          ]
+        ],
+        [
+          174,
+          175,
+          [
+            "    def complete(self, messages: list, model=None, *, observation_index=None, action_only=None) -> str:\n"
+          ]
+        ],
+        [
+          186,
+          187,
+          [
+            "        force_action = (self.server_reasoning is False and action_only is not False\n",
+            "                        or self.server_hybrid_action_only and action_only is True)\n",
+            "        if self.reasoning_history and not force_action:\n"
+          ]
+        ],
+        [
+          193,
+          194,
+          [
+            "        elif force_action or (action_only is None and self.server_reasoning is None):\n"
+          ]
+        ],
+        [
+          254,
+          255,
+          [
+            "        if not self.reasoning_history or force_action:\n"
+          ]
+        ]
+      ]
+    },
+    "client/lumine2_client/model/inference.py": {
+      "sha256": "c675c0d76bd0ab632313d6a8a4079d8eabab8277ba30f15047a1aa713921353e",
+      "edits": [
+        [
+          6,
+          6,
+          [
+            "import os\n"
+          ]
+        ],
+        [
+          51,
+          52,
+          [
+            "                 observation_index, process_frame, parse_output, action_only=None):\n"
+          ]
+        ],
+        [
+          69,
+          70,
+          [
+            "            output = model_client.complete([system_message, {\"role\": \"user\", \"content\": content}], observation_index=observation_index, **({\"action_only\": action_only} if action_only is not None else {}))\n"
+          ]
+        ],
+        [
+          110,
+          111,
+          [
+            "def process_frame(frame, preprocessor=None, *, quality=None):\n"
+          ]
+        ],
+        [
+          116,
+          117,
+          [
+            "    if preprocessor is not None:\n",
+            "        resized = preprocessor(resized)\n",
+            "    if quality is None:\n",
+            "        quality = int(os.getenv(\"LUMINE_JPEG_QUALITY\", \"95\"))\n",
+            "    if not 30 <= quality <= 95:\n",
+            "        raise ValueError(\"JPEG quality must be 30..95\")\n",
+            "    ok, encoded = cv2.imencode(\".jpg\", resized, [int(cv2.IMWRITE_JPEG_QUALITY), quality])\n"
+          ]
+        ],
+        [
+          158,
+          158,
+          [
+            "\n",
+            "class ThinkingCadence:\n",
+            "    def __init__(self, every, threshold):\n",
+            "        self.every = every\n",
+            "        self.threshold = threshold\n",
+            "        self.previous = None\n",
+            "        self.stuck = self.step = 0\n",
+            "\n",
+            "    def action_only(self, frame):\n",
+            "        h, w = frame.shape[:2]\n",
+            "        sample = cv2.resize(frame[h//5:3*h//4,w//6:5*w//6], (64,36))\n",
+            "        still = self.previous is not None and cv2.absdiff(self.previous,sample).mean() < 2\n",
+            "        self.stuck = self.stuck + 1 if still else 0\n",
+            "        self.previous = sample\n",
+            "        self.step += 1\n",
+            "        return self.step != 1 and self.step % self.every != 0 and self.stuck < self.threshold\n"
+          ]
+        ]
+      ]
+    },
+    "client/lumine2_client/run.py": {
+      "sha256": "476e4d057f4e760ba05ea4731774f72c613c558ca1dc1ac81cfb4d01c3a7ff18",
+      "edits": [
+        [
+          80,
+          80,
+          [
+            "    from lumine2_client.model.inference import ThinkingCadence\n",
+            "    cadence = ThinkingCadence(args.think_every, args.think_on_stuck) if getattr(args, \"hybrid_thinking\", False) else None\n"
+          ]
+        ],
+        [
+          115,
+          115,
+          [
+            "            **({\"action_only\": cadence.action_only(obs)} if cadence else {}),\n"
+          ]
+        ],
+        [
+          150,
+          151,
+          [
+            "        if getattr(args, \"reset_on_start\", True):\n",
+            "            model_client.reset()\n"
+          ]
+        ]
+      ]
+    },
+    "client/pyproject.toml": {
+      "sha256": "e5312b05ce3149ee077e8acd22f841a9abad49b1ec99515676830a9e1aa2d538",
+      "edits": [
+        [
+          39,
+          39,
+          [
+            "\"lumine2_client\" = [\"hsr_portal_corner.png\"]\n"
+          ]
+        ]
+      ]
+    },
+    "client/run.py": {
+      "sha256": "25150a3ebf18c70f4cbf5f5e0929639348fa18bdf0f914b16468e131557b026e",
+      "edits": [
+        [
+          6,
+          6,
+          [
+            "    import signal\n",
+            "    import sys\n",
+            "    for stream in (sys.stdout, sys.stderr):\n",
+            "        stream.reconfigure(encoding=\"utf-8\", errors=\"replace\")\n",
+            "    if hasattr(signal, \"SIGBREAK\"):\n",
+            "        signal.signal(signal.SIGBREAK, signal.default_int_handler)\n"
+          ]
+        ]
+      ]
+    },
+    "client/prompts/games/star_rail_cn.txt": {
+      "template": "client/prompts/games/genshin_impact_cn.txt",
+      "sha256": "ec134d7444910352072e102ce8853f7759bb0ffe104a1fac9653275114767bd7",
+      "edits": [
+        [
+          55,
+          56,
+          [
+            "崩坏：星穹铁道\n",
+            "\n",
+            "**交互策略**\n",
+            "- J、M、Esc 等菜单键只轻按一个时间片，随后松开，等下一帧确认界面已打开或关闭。严禁连续多步重复按同一菜单键。\n",
+            "- 任务目标跨地图或距离较远时，优先按 V 追踪，或轻按一次 J 打开任务界面。在任务界面、地图或弹窗中看到「前往」或确认按钮时，先分步将光标移到按钮中心，等下一帧确认光标已悬停在该按钮上，再单击左键。\n",
+            "- 当前角色和左上角 HUD（如小地图）同时可见时，视为已可操作。开场若角色、左上角小地图和左侧任务栏的 V 提示同时可见，第一步就轻按 V 一个时间片，随后松开。立即按目标移动、调整视角、交互或打开菜单，严禁连续输出空动作。\n"
+          ]
+        ],
+        [
+          58,
+          59,
+          [
+            "探索与移动\n"
+          ]
+        ],
+        [
+          63,
+          66,
+          [
+            "冲刺/疾跑: Shift 或 RB\n",
+            "普通攻击/主动进入战斗: LB\n",
+            "施放秘技: E\n",
+            "交互/拾取/对话: F\n",
+            "开启任务追踪: V\n",
+            "呼出鼠标指针: Alt\n",
+            "切换小队角色 1-4: One Two Three Four\n"
+          ]
+        ],
+        [
+          67,
+          74,
+          [
+            "回合制战斗\n",
+            "普攻: Q\n",
+            "战技: E\n",
+            "确认施放技能: Space\n",
+            "切换攻击目标: A 或 D\n",
+            "施放角色 1-4 终结技: One Two Three Four\n",
+            "开关自动战斗: V\n",
+            "切换战斗倍速: B\n",
+            "查看战斗/敌人详情: Z 或 C\n"
+          ]
+        ],
+        [
+          75,
+          95,
+          [
+            "菜单与界面\n",
+            "打开手机菜单/返回: Esc\n",
+            "打开地图: M\n",
+            "打开任务界面: J\n",
+            "打开角色界面: C\n"
+          ]
+        ],
+        [
+          96,
+          116,
+          [
+            "打开编队界面: T\n"
+          ]
+        ]
+      ]
+    },
+    "client/prompts/games/star_rail_events_cn.txt": {
+      "template": "client/prompts/games/genshin_impact_cn.txt",
+      "sha256": "ec134d7444910352072e102ce8853f7759bb0ffe104a1fac9653275114767bd7",
+      "edits": [
+        [
+          55,
+          56,
+          [
+            "崩坏：星穹铁道\n"
+          ]
+        ],
+        [
+          58,
+          116,
+          [
+            "用 W A S D 移动，用 Shift 或 RB 疾跑。看见亮青色或金色菱形路标时向它靠近；看见边缘箭头时先朝箭头方向转动镜头。用 LB 普攻或 E 秘技攻击敌人，用 F 与传送门、装置、宝箱互动。\n",
+            "用 One Two Three Four 切换队员。战斗中用 Q 普攻、E 战技、A 或 D 切换目标、数字键对应的英文名称施放终结技，V 切换自动战斗。\n"
+          ]
+        ]
+      ]
+    }
+  }
+}

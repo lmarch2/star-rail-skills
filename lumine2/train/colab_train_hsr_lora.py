@@ -176,6 +176,12 @@ class HsrWindowDataset(Dataset):
                 if not line:
                     continue
                 row = json.loads(line)
+                # hsr_dataset_builder writes paths relative to the recording root,
+                # one level above built_dataset/. Within an episode file order is time order.
+                if "image" in row and "episode" in row and "frame" not in row:
+                    row["frame"] = str((jsonl_path.parent.parent / row["image"]).resolve())
+                    row["episode_id"] = row["episode"]
+                    row["action_text"] = row["action"]
                 episodes[str(row.get("episode_id", "ep0"))].append(row)
 
         out: list[EpisodeWindow] = []

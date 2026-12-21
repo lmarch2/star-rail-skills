@@ -4,6 +4,8 @@
 
 | 我想做什么 | 入口 |
 | --- | --- |
+| 在 Windows 上安装三月七和 Lumine 2 扩展 | [安装说明与版本](windows/) · [三月七技能](windows/March7thAssistant/SKILL.md) |
+| 运行本地视觉路由或批量操作 | [VLX 路由和测试](windows/vlx-decide-test/) · [控制脚本](windows/controls/) |
 | 找宝箱、推进常驻活动 | [技能安装](#安装) · [操作示例](#用法示例) |
 | 检查货币战争站位、收奖励、安排秘技 | [实机操作笔记](docs/gameplay.md) |
 | 试跑 Lumine 2 的数据与权重合并样例 | [离线快速开始](lumine2/) · 无需游戏或 GPU |
@@ -29,8 +31,8 @@
 
 ## 运行依赖
 
-- 需要安装并配置最新版 `march7th-assistant` 技能，以及可运行的 Windows 游戏环境和适配的三月七小助手源码环境。[三月七小助手上游仓库](https://github.com/moesnow/March7thAssistant)。该技能需包含 `references/star-rail-wiki.md`、`references/star-rail-wiki-index.md` 和 `scripts/search_wiki.py` 等 Wiki 查询配套文件。本仓库不包含该依赖技能或完整游戏自动化运行环境。
-- 使用源码环境已有的 Python 和依赖。技能引用的地图定位、路线、OCR 及控制能力以实际源码版本为准；源码中的新能力不保证上游已发布安装版已有。
+- 准备可运行的 Windows 游戏环境，按 [Windows 安装说明](windows/README.md) 给指定版本的[三月七小助手](https://github.com/moesnow/March7thAssistant)应用扩展，使用上游源码环境的 Python 和依赖。
+- 将 [三月七技能文件](windows/March7thAssistant/SKILL.md) 和扩展安装后 `assets/agent/skills/march7th-assistant/` 下的 `scripts/` 放进 `~/.codex/skills/march7th-assistant/`。Wiki 检索需自备索引，格式见技能说明。部分技能还引用 `references/star-rail-wiki.md` 和 `references/star-rail-wiki-index.md`，这些资料及本地路线图未随仓库分发。
 - 活动技能的控制脚本依赖三月七小助手仓库及其运行环境，不是可独立执行的程序。具体启动方式见 [常驻会话说明](star-rail-permanent-events/references/session-control.md)。
 - 新版小助手支持用户在「设置 → 杂项」开启「免 UAC 运行」。`m7a.exe --status` 返回 `elevation: task` 时，官方任务和流程无需重复确认；`uac` 才需要用户确认。该功能只对对应安装生效，不自动覆盖直接运行的 Python 活动控制器；控制器优先复用已有会话。
 - 活动控制会话的点击、拖动和 OCR 区域使用返回画面的 **1920×1080 归一化坐标**；更换画面布局或地图标定后需重新确认位置。

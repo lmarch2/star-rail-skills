@@ -1,0 +1,1474 @@
+{
+  "base": "1e77d594ff4f887ea5b62e2c191c2b983cea1903",
+  "files": {
+    "app/tools_interface.py": {
+      "sha256": "637093976b40d40c8f33989ecb4e641989074c846fc5350117236ba64f77acb5",
+      "edits": [
+        [
+          1,
+          2,
+          [
+            "from PySide6.QtWidgets import QWidget, QLabel, QVBoxLayout, QSpacerItem, QScroller, QScrollerProperties\n"
+          ]
+        ],
+        [
+          43,
+          43,
+          [
+            "        )\n",
+            "        self.treasureRouteCard = PushSettingCard(\n",
+            "            tr('自动巡回'),\n",
+            "            UiIcon.MAP,\n",
+            "            tr(\"普通宝箱路线\"),\n",
+            "            tr(\"自动启动游戏、传送并巡回地图，发现普通宝箱后自动开启\")\n",
+            "        )\n",
+            "        self.treasureNearbyCard = PushSettingCard(\n",
+            "            tr('开启一次'),\n",
+            "            UiIcon.MAP,\n",
+            "            tr(\"开启附近普通宝箱\"),\n",
+            "            tr(\"先走到普通宝箱旁，出现“普通的战利品”交互提示后运行\")\n"
+          ]
+        ],
+        [
+          102,
+          102,
+          [
+            "        self.ToolsGroup.addSettingCard(self.treasureRouteCard)\n",
+            "        self.ToolsGroup.addSettingCard(self.treasureNearbyCard)\n"
+          ]
+        ],
+        [
+          295,
+          295,
+          [
+            "        self.treasureRouteCard.clicked.connect(lambda: start_task(\"treasure\"))\n",
+            "        self.treasureNearbyCard.clicked.connect(lambda: start_task(\"treasure_nearby\"))\n"
+          ]
+        ]
+      ]
+    },
+    "assets/config/config.example.yaml": {
+      "sha256": "29f4ebbc69751da44c2fc0619fc10ce0228271312784d8ffd264cce3b573c704",
+      "edits": [
+        [
+          282,
+          282,
+          [
+            "\n",
+            "# 普通宝箱路线配置\n",
+            "treasure_route: assets/treasure_routes/auto_all_known_maps.json # 已安装地图自动巡回并扫描普通宝箱；命令行 --treasure-route 可覆盖。\n"
+          ]
+        ]
+      ]
+    },
+    "main.py": {
+      "sha256": "e2faa2f07b78818979cdad0b8097e1de167381a3721a6d40828b2668927395d4",
+      "edits": [
+        [
+          74,
+          74,
+          [
+            "        '--treasure-route',\n",
+            "        metavar='PATH',\n",
+            "        help='普通宝箱路线 JSON 文件（配合 treasure 任务使用）'\n",
+            "    )\n",
+            "    optional.add_argument('--navigation-target', nargs=2, type=float, metavar=('X', 'Y'),\n",
+            "                          help='navigate 目的地在首次打开地图全画面中的归一化坐标，无需预录路线')\n",
+            "    optional.add_argument('--navigation-tracking', choices=('map', 'auto'), default='map',\n",
+            "                          help='地图导航定位方式：map 使用大地图；auto 优先尝试小地图')\n",
+            "    optional.add_argument('--navigation-landmark', metavar='PATH',\n",
+            "                          help='navigate 目标地标图片；同时提供地图目标时，用于地图无路后的视觉接近')\n",
+            "    optional.add_argument('--navigation-arrival-text', metavar='TEXT',\n",
+            "                          help='无地图导航的目标专属近距离交互文字，用于确认实际到达')\n",
+            "    optional.add_argument('--navigation-fixed-camera', action='store_true',\n",
+            "                          help='无地图玩法使用固定镜头时启用，允许按画面反馈回退')\n",
+            "    optional.add_argument('--navigation-scope', default='auto', metavar='REGION/FLOOR',\n",
+            "                          help='可选的区域/楼层缓存分区')\n",
+            "    optional.add_argument('--navigation-target-floor', metavar='FLOOR',\n",
+            "                          help='地图导航目标楼层，如 2F 或 B1F；独立核验角色实际所在层')\n",
+            "    optional.add_argument(\n"
+          ]
+        ],
+        [
+          85,
+          85,
+          [
+            "    )\n",
+            "    agent.add_argument(\n",
+            "        '--observe',\n",
+            "        action='store_true',\n",
+            "        help='只读观察当前游戏画面，输出本地 OCR 文字、坐标与状态 JSON，不发送图片'\n",
+            "    )\n",
+            "    agent.add_argument(\n",
+            "        '--observe-image',\n",
+            "        metavar='PATH',\n",
+            "        help='对已有本地截图执行观察 OCR，不访问游戏（可单独使用）'\n",
+            "    )\n",
+            "    agent.add_argument(\n",
+            "        '--observe-save',\n",
+            "        metavar='PATH',\n",
+            "        help='观察时另存本地截图；省略则不保存图片'\n"
+          ]
+        ],
+        [
+          132,
+          132,
+          [
+            "\n",
+            "    if args.observe_save and not (args.observe or args.observe_image):\n",
+            "        parser.error('--observe-save 需要配合 --observe 或 --observe-image 使用')\n",
+            "\n",
+            "    if args.observe or args.observe_image:\n",
+            "        if (args.task or args.workflow_name or args.list or args.list_workflows\n",
+            "                or args.status or args.version or args.follow or args.control):\n",
+            "            parser.error('观察命令不能同时运行任务或其他查询命令')\n",
+            "        os.environ[\"MARCH7TH_CONFIG_READONLY\"] = \"1\"\n",
+            "        from utils.observe import print_observation\n",
+            "        sys.exit(print_observation(args.observe_image, args.observe_save))\n"
+          ]
+        ],
+        [
+          203,
+          203,
+          [
+            "    if args.task == 'navigate':\n",
+            "        if not args.navigation_target and not args.navigation_landmark:\n",
+            "            parser.error('navigate 须指定 --navigation-target 或 --navigation-landmark')\n",
+            "        if args.navigation_target:\n",
+            "            import math\n",
+            "            if any(not math.isfinite(value) or not 0 <= value <= 1 for value in args.navigation_target):\n",
+            "                parser.error('--navigation-target 坐标须在 0 到 1 之间')\n",
+            "        if args.navigation_target_floor:\n",
+            "            from utils.navigation_levels import normalize_floor\n",
+            "\n",
+            "            if not args.navigation_target:\n",
+            "                parser.error('--navigation-target-floor 须配合 --navigation-target 使用')\n",
+            "            args.navigation_target_floor = normalize_floor(args.navigation_target_floor)\n",
+            "            if args.navigation_target_floor is None:\n",
+            "                parser.error('--navigation-target-floor 须为 1F、2层或 B1F 等有效楼层')\n",
+            "        if args.navigation_landmark:\n",
+            "            from pathlib import Path\n",
+            "            if not Path(args.navigation_landmark).is_file():\n",
+            "                parser.error('--navigation-landmark 图片不存在')\n",
+            "        elif args.navigation_arrival_text or args.navigation_fixed_camera:\n",
+            "            parser.error('无地图到达条件和固定镜头参数须配合 --navigation-landmark 使用')\n",
+            "    elif (args.navigation_target or args.navigation_landmark or args.navigation_target_floor\n",
+            "          or args.navigation_arrival_text or args.navigation_fixed_camera):\n",
+            "        parser.error('导航目标参数须配合 navigate 任务使用')\n"
+          ]
+        ],
+        [
+          386,
+          386,
+          [
+            "        if action.startswith(\"currencywars\") and not cfg.cloud_game_enable:\n",
+            "            # 游戏可能停在上次中断遗留的货币战争对局内界面（通用界面识别不认，\n",
+            "            # ESC 无效），先做对局内恢复，避免 game.start() 界面识别超时后杀游戏重启\n",
+            "            try:\n",
+            "                if game.ensure_game_ready():\n",
+            "                    CurrencyWars().recover_in_war_screen()\n",
+            "            except Exception as e:\n",
+            "                log.warning(f\"货币战争对局内恢复失败：{e}\")\n"
+          ]
+        ],
+        [
+          512,
+          512,
+          [
+            "def run_treasure_action(route_path):\n",
+            "    from utils.treasure_route import load_route, run_route\n",
+            "    from tasks.exploration.treasure import TreasureGame\n",
+            "    from module.screen import screen\n",
+            "\n",
+            "    # 先完整检查路线与素材，避免因文件错误而启动游戏或移动角色。\n",
+            "    default_route = \"assets/treasure_routes/auto_all_known_maps.json\"\n",
+            "    try:\n",
+            "        route = load_route(route_path or cfg.get_value(\"treasure_route\", default_route) or default_route)\n",
+            "    except (ValueError, OSError) as exc:\n",
+            "        log.error(f\"宝箱路线不可用：{exc}\")\n",
+            "        sys.exit(2)\n",
+            "    if not game.get_game_controller().is_game_running():\n",
+            "        log.info(\"未检测到游戏窗口，自动启动游戏\")\n",
+            "        game.start_game()\n",
+            "    if not game.ensure_game_ready():\n",
+            "        return False\n",
+            "    result = run_route(route, TreasureGame(auto, screen, pause_ctl.checkpoint,\n",
+            "                                          chest_types=route[\"chest_types\"]), log.info,\n",
+            "                       on_progress=lambda progress: run_session.note(treasure=progress))\n",
+            "    state = \"已执行完成\" if result[\"route_complete\"] else \"未完成\"\n",
+            "    log.info(f\"宝箱路线结果：{state}，确认开启 {len(result['opened'])}，未确认 {len(result['unresolved'])}\")\n",
+            "    if not result[\"collection_complete\"]:\n",
+            "        log.info(\"当前路线结果不能证明全图宝箱均已收集\")\n",
+            "    return result[\"route_complete\"]\n",
+            "\n",
+            "\n",
+            "def run_treasure_nearby_action():\n",
+            "    from tasks.exploration.treasure import TreasureGame\n",
+            "    from module.screen import screen\n",
+            "\n",
+            "    if not game.get_game_controller().is_game_running():\n",
+            "        log.info(\"未检测到游戏窗口，自动启动游戏\")\n",
+            "        game.start_game()\n",
+            "    if not game.ensure_game_ready():\n",
+            "        return False\n",
+            "    status = TreasureGame(auto, screen, pause_ctl.checkpoint).open_chest()\n",
+            "    run_session.note(treasure={\"mode\": \"nearby\", \"status\": status})\n",
+            "    messages = {\"opened\": \"已确认开启附近普通宝箱\", \"not_found\": \"未发现普通宝箱交互，请先走到宝箱旁\",\n",
+            "                \"unconfirmed\": \"已尝试交互，但未确认获得奖励，请检查游戏画面\"}\n",
+            "    log.info(messages[status])\n",
+            "    return status == \"opened\"\n",
+            "\n",
+            "\n",
+            "def run_navigation_action():\n",
+            "    from tasks.exploration.navigation import run_navigation, run_visual_navigation\n",
+            "    from tasks.exploration.treasure import TreasureGame\n",
+            "    from module.screen import screen\n",
+            "    from pathlib import Path\n",
+            "\n",
+            "    step = {\"type\": \"navigate\", \"target\": args.navigation_target, \"scope\": args.navigation_scope,\n",
+            "            \"tracking\": args.navigation_tracking}\n",
+            "    if args.navigation_target_floor is not None:\n",
+            "        step[\"target_floor\"] = args.navigation_target_floor\n",
+            "    runner = run_navigation\n",
+            "    if args.navigation_landmark:\n",
+            "        image = Path(args.navigation_landmark).resolve()\n",
+            "        if not image.is_file():\n",
+            "            raise ValueError(f\"缺少目标地标图片：{image}\")\n",
+            "        visual_step = {\"type\": \"vision_navigate\", \"image\": str(image),\n",
+            "                       \"camera_locked\": args.navigation_fixed_camera, \"scope\": args.navigation_scope}\n",
+            "        if args.navigation_arrival_text:\n",
+            "            visual_step[\"expect\"] = {\"text\": args.navigation_arrival_text, \"crop\": (.5, .25, .45, .5)}\n",
+            "        if args.navigation_target:\n",
+            "            step[\"visual_fallback\"] = visual_step\n",
+            "        else:\n",
+            "            step = visual_step\n",
+            "            runner = run_visual_navigation\n",
+            "    if not game.get_game_controller().is_game_running():\n",
+            "        game.start_game()\n",
+            "    if not game.ensure_game_ready():\n",
+            "        return False\n",
+            "    navigator = TreasureGame(auto, screen, pause_ctl.checkpoint)\n",
+            "    try:\n",
+            "        result = runner(navigator, step)\n",
+            "    finally:\n",
+            "        if navigator.last_navigation_result is not None:\n",
+            "            run_session.note(navigation=navigator.last_navigation_result)\n",
+            "    log.info(f\"导航结果：{result['status']}\")\n",
+            "    return result[\"status\"] == \"arrived\"\n",
+            "\n",
+            "\n"
+          ]
+        ],
+        [
+          527,
+          527,
+          [
+            "\n",
+            "    elif action == \"treasure\":\n",
+            "        return run_treasure_action(args.treasure_route)\n",
+            "\n",
+            "    elif action == \"treasure_nearby\":\n",
+            "        return run_treasure_nearby_action()\n",
+            "\n",
+            "    elif action == \"navigate\":\n",
+            "        return run_navigation_action()\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/automation.py": {
+      "sha256": "97e02dbcab34ff452a3bf2078995ce3caeb089c48e4addb1544ce72a0cdfad0d",
+      "edits": [
+        [
+          66,
+          66,
+          [
+            "        self.camera_move = pause_guard(self.input_handler.camera_move)\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/background_input.py": {
+      "sha256": "0c102be7089dfc6b5f6b7483a0ea6efda73f30060493a020c825320343d1a66e",
+      "edits": [
+        [
+          136,
+          136,
+          [
+            "        self._mouse_button = 'left'\n"
+          ]
+        ],
+        [
+          317,
+          318,
+          [
+            "                self.api.post(target, 0x0202 if self._mouse_button == 'left' else 0x0205,\n",
+            "                              0, _position(self._point or (0, 0)))\n"
+          ]
+        ],
+        [
+          588,
+          589,
+          [
+            "        mask = (1 if self._mouse_button == 'left' else 2) if self._mouse_down else 0\n",
+            "        self.api.send_mouse(target, 0x0200, mask, _position(self._point))\n"
+          ]
+        ],
+        [
+          621,
+          622,
+          [
+            "    def _down(self, button='left', deadline=None):\n"
+          ]
+        ],
+        [
+          623,
+          623,
+          [
+            "        if deadline is not None and time.perf_counter() >= deadline:\n",
+            "            return False\n"
+          ]
+        ],
+        [
+          627,
+          629,
+          [
+            "        self._mouse_button = button\n",
+            "        self.api.send_mouse(self._session[0], 0x0201 if button == 'left' else 0x0204,\n",
+            "                            1 if button == 'left' else 2, _position(self._point))\n",
+            "        if button == 'left':\n",
+            "            self._last_click = (self._session[0], self._point, self._session[4])\n",
+            "        return True\n"
+          ]
+        ],
+        [
+          638,
+          639,
+          [
+            "        self.api.send_mouse(self._session[0], 0x0202 if self._mouse_button == 'left' else 0x0205,\n",
+            "                            0, _position(self._point))\n"
+          ]
+        ],
+        [
+          681,
+          682,
+          [
+            "    def mouse_click_with_key(self, x, y, key):\n",
+            "        vk = _vk(key)\n",
+            "        def click():\n",
+            "            try:\n",
+            "                self._key(vk, True)\n",
+            "                self._wait(.05)  # 等游戏处理 Alt 并解锁光标，再移动到交互提示。\n",
+            "                self._move_screen(x, y)\n",
+            "                self._wait(.02)\n",
+            "                self._down()\n",
+            "                self._wait(.08)\n",
+            "                self._up_mouse()\n",
+            "                return True\n",
+            "            finally:\n",
+            "                if vk in self._keys:\n",
+            "                    self._key(vk, False, cleanup=True)\n",
+            "                    self._keys.remove(vk)\n",
+            "        # 在同一次操作内完成按键和点击；中途暂停由 _perform 释放全部输入并返回失败。\n",
+            "        return self._perform(click, pointer=True)\n",
+            "\n",
+            "    def press_mouse(self, wait_time=.2, button='left', deadline=None, pause=True):\n",
+            "        if button not in ('left', 'right'):\n",
+            "            raise ValueError(f'不支持的鼠标按键：{button}')\n",
+            "        if deadline is not None and time.perf_counter() >= deadline:\n",
+            "            return False\n"
+          ]
+        ],
+        [
+          684,
+          684,
+          [
+            "            # _perform 的暂停、鼠标准备及窗口激活都可能耗时，不能再发送过期动作。\n",
+            "            if deadline is not None and time.perf_counter() >= deadline:\n",
+            "                return False\n"
+          ]
+        ],
+        [
+          693,
+          694,
+          [
+            "            if self._down(button, deadline) is False:\n",
+            "                return False\n"
+          ]
+        ],
+        [
+          734,
+          735,
+          [
+            "    def press_key_down(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          740,
+          741,
+          [
+            "    def press_key_up(self, key, pause=True):\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/cdp_input.py": {
+      "sha256": "aaab28d652c6a0df72e01cf039ed9f2fd742f256796d61123c799dadab2709cf",
+      "edits": [
+        [
+          264,
+          265,
+          [
+            "    def press_key_down(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          276,
+          277,
+          [
+            "    def press_key_up(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          302,
+          303,
+          [
+            "    def press_mouse(self, wait_time=0.2, button='left', deadline=None, pause=True):\n",
+            "        if button not in ('left', 'right'):\n",
+            "            raise ValueError(f'不支持的鼠标按键：{button}')\n",
+            "        payload = {\n",
+            "            \"button\": button,\n",
+            "            \"x\": self.last_x, \"y\": self.last_y,\n",
+            "            \"modifiers\": self.active_modifiers,\n",
+            "            \"clickCount\": 1,\n",
+            "            \"pointerType\": \"mouse\",\n",
+            "        }\n"
+          ]
+        ],
+        [
+          304,
+          322,
+          [
+            "            if deadline is not None and time.perf_counter() >= deadline:\n",
+            "                return False\n",
+            "            try:\n",
+            "                self.cloud_game.execute_cdp_cmd(\"Input.dispatchMouseEvent\", {\n",
+            "                    **payload, \"type\": \"mousePressed\", \"buttons\": 1 if button == 'left' else 2,\n",
+            "                })\n",
+            "                time.sleep(wait_time)\n",
+            "            finally:\n",
+            "                self.cloud_game.execute_cdp_cmd(\"Input.dispatchMouseEvent\", {\n",
+            "                    **payload, \"type\": \"mouseReleased\", \"buttons\": 0,\n",
+            "                })\n",
+            "            self.logger.debug(f\"按下鼠标 {button} ({self.last_x}, {self.last_y})\")\n",
+            "            return True\n"
+          ]
+        ],
+        [
+          323,
+          324,
+          [
+            "            self.logger.error(f\"按下鼠标 {button} 出错：{e}\")\n",
+            "            raise\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/input_base.py": {
+      "sha256": "05e0ded80f5086791f5c096ed1935dfd7342869addf8fcac58234469885a461d",
+      "edits": [
+        [
+          13,
+          13,
+          [
+            "    supports_camera_move = False\n"
+          ]
+        ],
+        [
+          20,
+          20,
+          [
+            "    def camera_move(self, dx, dy=0, steps=10):\n",
+            "        \"\"\"可选的原生相对视角输入；不支持的后端不能用绝对光标移动冒充。\"\"\"\n",
+            "        return False\n",
+            "\n"
+          ]
+        ],
+        [
+          24,
+          24,
+          [
+            "\n",
+            "    def mouse_click_with_key(self, x, y, key):\n",
+            "        \"\"\"按住修饰键点击，完成或中断后均释放按键。\"\"\"\n",
+            "        try:\n",
+            "            if self.press_key_down(key) is False:\n",
+            "                return False\n",
+            "            return self.mouse_click(x, y)\n",
+            "        finally:\n",
+            "            self.press_key_up(key)\n"
+          ]
+        ],
+        [
+          56,
+          57,
+          [
+            "    def press_key_down(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          61,
+          62,
+          [
+            "    def press_key_up(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          71,
+          73,
+          [
+            "    def press_mouse(self, wait_time=0.2, button='left', deadline=None, pause=True):\n",
+            "        '''模拟左右键点击；deadline 使用 perf_counter 时钟，过期返回 False。'''\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/local_input.py": {
+      "sha256": "8faf0af7a1e7304b1b5ee68efe35b939cf2424eaeeaa37779d14e27f0bed380f",
+      "edits": [
+        [
+          1,
+          1,
+          [
+            "import sys\n"
+          ]
+        ],
+        [
+          4,
+          4,
+          [
+            "from module.automation.windows_input import WindowsInputApi\n",
+            "from utils.pause import pause_ctl\n"
+          ]
+        ],
+        [
+          7,
+          7,
+          [
+            "    supports_camera_move = sys.platform == 'win32'\n"
+          ]
+        ],
+        [
+          45,
+          45,
+          [
+            "    def camera_move(self, dx, dy=0, steps=10):\n",
+            "        \"\"\"分段相对转镜头；像素增量不代表固定角度，每段都检查暂停和停止。\"\"\"\n",
+            "        if not self.supports_camera_move:\n",
+            "            return False\n",
+            "        steps = max(1, int(steps))\n",
+            "        previous = (0, 0)\n",
+            "        for index in range(1, steps + 1):\n",
+            "            pause_ctl.checkpoint()\n",
+            "            current = (round(dx * index / steps), round(dy * index / steps))\n",
+            "            WindowsInputApi.move_relative(current[0] - previous[0], current[1] - previous[1])\n",
+            "            previous = current\n",
+            "            time.sleep(.02)\n",
+            "        return True\n",
+            "\n"
+          ]
+        ],
+        [
+          76,
+          77,
+          [
+            "    def press_key_down(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          79,
+          80,
+          [
+            "            pyautogui.keyDown(key, _pause=pause)\n"
+          ]
+        ],
+        [
+          84,
+          85,
+          [
+            "    def press_key_up(self, key, pause=True):\n"
+          ]
+        ],
+        [
+          87,
+          88,
+          [
+            "            pyautogui.keyUp(key, _pause=pause)\n"
+          ]
+        ],
+        [
+          103,
+          105,
+          [
+            "    def press_mouse(self, wait_time=0.2, button='left', deadline=None, pause=True):\n",
+            "        '''模拟鼠标左键或右键点击，可以指定按下的时间。'''\n",
+            "        if button not in ('left', 'right'):\n",
+            "            raise ValueError(f'不支持的鼠标按键：{button}')\n",
+            "        use_pause = bool(pause and button == 'left')\n"
+          ]
+        ],
+        [
+          106,
+          110,
+          [
+            "            if deadline is not None and time.perf_counter() >= deadline:\n",
+            "                return False\n",
+            "            try:\n",
+            "                pyautogui.mouseDown(button=button, _pause=use_pause)\n",
+            "                time.sleep(wait_time)\n",
+            "            finally:\n",
+            "                pyautogui.mouseUp(button=button, _pause=use_pause)\n",
+            "            self.logger.debug(f\"按下鼠标 {button}\")\n",
+            "            return True\n"
+          ]
+        ],
+        [
+          111,
+          112,
+          [
+            "            self.logger.error(f\"按下鼠标 {button} 出错：{e}\")\n",
+            "            raise\n"
+          ]
+        ]
+      ]
+    },
+    "module/automation/windows_input.py": {
+      "sha256": "36373f59fa05fe91f4e492b05c56a87b92a01f1b9932937cc59e3857c8ffd242",
+      "edits": [
+        [
+          396,
+          396,
+          [
+            "    @staticmethod\n",
+            "    def move_relative(dx, dy):\n",
+            "        \"\"\"发送原生 MOUSEEVENTF_MOVE，供前台游戏的视角捕获使用。\"\"\"\n",
+            "        ctypes.windll.user32.mouse_event(0x0001, round(dx), round(dy), 0, 0)\n",
+            "\n"
+          ]
+        ]
+      ]
+    },
+    "module/screen/screen.py": {
+      "sha256": "5dfdd3f6225439a73de120bac28734a4d9fb832b256b9ec8d40e001de1e7eed2",
+      "edits": [
+        [
+          293,
+          294,
+          [
+            "        image_path = self.screen_map[target_screen]['image_path']\n",
+            "        if target_screen == \"main\":\n",
+            "            auto.take_screenshot()\n",
+            "            frame = auto.screenshot\n",
+            "            try:\n",
+            "                # 主界面图标固定在左上角；保留全幅截图供后续交互 OCR 复用。\n",
+            "                auto.screenshot = frame.crop((0, 0, int(frame.width * .15), int(frame.height * .15)))\n",
+            "                matched = self._find_image(image_path, \"image\", self.SCREEN_MATCH_THRESHOLD, take_screenshot=False)\n",
+            "            finally:\n",
+            "                auto.screenshot = frame\n",
+            "        else:\n",
+            "            matched = self._find_image(image_path, \"image\", self.SCREEN_MATCH_THRESHOLD)\n",
+            "        if matched:\n"
+          ]
+        ]
+      ]
+    },
+    "tasks/weekly/currency_wars.py": {
+      "sha256": "43d878ac092c51427a4a56d873e540b659bc19dab9294321ed19b7b159a229dd",
+      "edits": [
+        [
+          40,
+          40,
+          [
+            "        # 4.7「入画奇航」全员工商店费用表（来源：米游社 Wiki 8195 角色页签，2026-11-14 采集）\n"
+          ]
+        ],
+        [
+          41,
+          45,
+          [
+            "            # 5费\n",
+            "            \"翡翠\": 5,\n",
+            "            \"阿格莱雅\": 5,\n",
+            "            \"不死途\": 5,\n",
+            "            \"卡芙卡\": 5,\n",
+            "            \"克拉拉\": 5,\n",
+            "            \"丹恒·饮月\": 5,\n",
+            "            \"丹恒·腾荒\": 5,\n",
+            "            \"雪衣\": 5,\n",
+            "            \"白厄\": 5,\n",
+            "            \"帕姆王\": 5,\n",
+            "            # 4费\n",
+            "            \"寒鸦\": 4,\n",
+            "            \"缇宝\": 4,\n",
+            "            \"风堇\": 4,\n",
+            "            \"千冶·刃\": 4,\n",
+            "            \"砂金·戏浪\": 4,\n",
+            "            \"希露瓦\": 4,\n",
+            "            \"刃\": 4,\n",
+            "            \"藿藿\": 4,\n",
+            "            \"砂金\": 4,\n",
+            "            \"黄泉\": 4,\n",
+            "            \"昔涟\": 4,\n",
+            "            \"姬子·启行\": 4,\n",
+            "            # 3费\n",
+            "            \"镜流\": 3,\n",
+            "            \"符玄\": 3,\n",
+            "            \"乱破\": 3,\n",
+            "            \"爻光\": 3,\n",
+            "            \"银狼lv999\": 3,\n",
+            "            \"罗刹\": 3,\n",
+            "            \"椒丘\": 3,\n",
+            "            \"飞霄\": 3,\n",
+            "            \"大丽花\": 3,\n",
+            "            \"赛飞儿\": 3,\n",
+            "            \"遐蝶\": 3,\n",
+            "            \"开拓者\": 3,\n",
+            "            # 2费\n",
+            "            \"娜塔莎\": 2,\n",
+            "            \"白露\": 2,\n",
+            "            \"云璃\": 2,\n"
+          ]
+        ],
+        [
+          46,
+          54,
+          [
+            "            \"知更鸟\": 2,\n",
+            "            \"流萤\": 2,\n",
+            "            \"星期日\": 2,\n",
+            "            \"大黑塔\": 2,\n",
+            "            \"万敌\": 2,\n",
+            "            \"海瑟音\": 2,\n",
+            "            \"绯英\": 2,\n",
+            "            \"知更鸟·晴歌\": 2,\n",
+            "            # 1费\n",
+            "            \"瓦尔特\": 1,\n",
+            "            \"托帕&账账\": 1,\n",
+            "            \"景元\": 1,\n",
+            "            \"桂乃芬\": 1,\n",
+            "            \"灵砂\": 1,\n",
+            "            \"三月七\": 1,\n",
+            "            \"忘归人\": 1,\n",
+            "            \"黑天鹅\": 1,\n",
+            "            \"波提欧\": 1,\n",
+            "            \"那刻夏\": 1,\n",
+            "            \"刻律德菈\": 1,\n",
+            "            \"长夜月\": 1,\n",
+            "            \"火花\": 1,\n",
+            "            \"真珠\": 1,\n"
+          ]
+        ],
+        [
+          375,
+          375,
+          [
+            "    def recover_in_war_screen(self) -> bool:\n",
+            "        \"\"\"若游戏停在对局中的界面（战斗/胜利结算、备战阶段、模式页的未结算入口），\n",
+            "        先放弃并结算，回到可导航的模式选择界面。返回是否执行过恢复。\"\"\"\n",
+            "        exit_icon = \"./assets/images/screen/currency_wars/exit.png\"\n",
+            "        exit_crop = (3.0 / 1920, 37.0 / 1080, 104.0 / 1920, 57.0 / 1080)\n",
+            "        settle_crop = (1253 / 1920, 915 / 1080, 271 / 1920, 95 / 1080)\n",
+            "\n",
+            "        back_crop = (1560.0 / 1920, 55.0 / 1080, 330.0 / 1920, 55.0 / 1080)\n",
+            "\n",
+            "        def probe() -> Optional[str]:\n",
+            "            \"\"\"仅探测（不点击），返回对局内标记类型\"\"\"\n",
+            "            if auto.find_element(\"结束并结算\", \"text\", max_retries=1, crop=settle_crop):\n",
+            "                return \"settle\"\n",
+            "            if auto.find_element(exit_icon, \"image\", 0.9, crop=exit_crop, max_retries=1):\n",
+            "                return \"war\"\n",
+            "            # 4.7 首领战前的「选择主角光环」全屏界面（右上角返回备战界面）\n",
+            "            if auto.find_element(\"返回备战界面\", \"text\", max_retries=1, crop=back_crop):\n",
+            "                return \"protagonist\"\n",
+            "            # 胜利页/失败页/对局评价/终局结算页（返回货币战争）都算对局内结算界面\n",
+            "            if auto.find_element((\"继续挑战\", \"对局评价\", \"挑战失败\", \"挑战成功\", \"返回货币战争\", \"总经济\"), \"text\", max_retries=1):\n",
+            "                return \"victory\"\n",
+            "            return None\n",
+            "\n",
+            "        recovered_any = False\n",
+            "        for _round in range(3):\n",
+            "            if probe() is None:\n",
+            "                return recovered_any\n",
+            "            recovered_any = True\n",
+            "            for _ in range(90):\n",
+            "                marker = probe()\n",
+            "                if marker == \"settle\":\n",
+            "                    log.warning(\"检测到未结算的对局（模式选择页），放弃并结算中\")\n",
+            "                    if auto.click_element(\"放弃并结算\", \"text\", max_retries=10):\n",
+            "                        break\n",
+            "                    time.sleep(2)\n",
+            "                    continue\n",
+            "                if marker == \"victory\":\n",
+            "                    if auto.click_element((\"继续挑战\", \"下一步\", \"下一页\", \"前往结算\", \"点击空白处继续\", \"返回货币战争\"), \"text\", max_retries=1, include=True):\n",
+            "                        time.sleep(2)\n",
+            "                        continue\n",
+            "                    break\n",
+            "                if marker == \"war\":\n",
+            "                    if auto.find_element(\"备战阶段\", \"text\", max_retries=1):\n",
+            "                        auto.press_key(\"esc\")\n",
+            "                        time.sleep(1.5)\n",
+            "                        if auto.click_element(\"放弃并结算\", \"text\", max_retries=3):\n",
+            "                            break\n",
+            "                    else:\n",
+            "                        time.sleep(3)  # 战斗进行中，等待\n",
+            "                    continue\n",
+            "                if marker == \"protagonist\":\n",
+            "                    # 4.7 选择主角全屏界面：先返回备战，再走放弃结算\n",
+            "                    if auto.click_element(\"返回备战界面\", \"text\", max_retries=3):\n",
+            "                        time.sleep(2)\n",
+            "                    continue\n",
+            "                break  # 对局内标记消失（已回到可导航界面）\n",
+            "            # 走完放弃后的结算流程\n",
+            "            for _ in range(30):\n",
+            "                if auto.click_element((\"下一页\", \"前往结算\", \"点击空白处继续\", \"确认选择\"), \"text\", max_retries=1, include=True):\n",
+            "                    time.sleep(2)\n",
+            "                else:\n",
+            "                    break\n",
+            "            time.sleep(2)\n",
+            "            if probe() is None:\n",
+            "                return True\n",
+            "        return recovered_any\n",
+            "\n"
+          ]
+        ],
+        [
+          377,
+          377,
+          [
+            "        # 游戏可能停在上次中断遗留的对局内界面（界面导航不识别），先恢复\n",
+            "        self.recover_in_war_screen()\n"
+          ]
+        ],
+        [
+          514,
+          516,
+          [
+            "            for check in (self.check_choose_protagonist, self.check_investment_environment,\n",
+            "                          self.check_auto_battle, self.check_click_continue, self.check_supply_phase):\n"
+          ]
+        ],
+        [
+          535,
+          535,
+          [
+            "\n",
+            "    def check_choose_protagonist(self) -> bool:\n",
+            "        \"\"\"4.7 新机制：位面1/2首领战前需先指定主角。\n",
+            "\n",
+            "        备战界面右下按钮显示「选择主角」（而非「出战」）；点入全屏界面\n",
+            "        「选择一个角色获得主角光环」：拖角色入中央槽位后，还必须点选\n",
+            "        左/右一张光环卡，否则提示「尚未选择主角光环」且确认保持灰色。\n",
+            "        光环卡 → 确认 → 返回备战后按钮变「出战」再点一次开首领战。\n",
+            "        坐标依据 2026-11-14 首领战前卡死截图（debug/currency_wars_stalled_*.png）。\n",
+            "        \"\"\"\n",
+            "        button_crop = (1740.0 / 1920, 715.0 / 1080, 165.0 / 1920, 85.0 / 1080)\n",
+            "        if not auto.find_element(\"选择主角\", \"text\", crop=button_crop):\n",
+            "            return False\n",
+            "        log.info(\"检测到选择主角（4.7 新机制），尝试处理\")\n",
+            "        auto.click_element(button_crop, \"crop\")\n",
+            "        time.sleep(2)\n",
+            "        for ux, uy in ((805.0, 618.0), (905.0, 618.0), (1010.0, 618.0), (1113.0, 618.0)):\n",
+            "            auto.click_element(((ux - 30.0) / 1920, (uy - 28.0) / 1080, 60.0 / 1920, 56.0 / 1080), \"crop\")\n",
+            "            time.sleep(0.6)\n",
+            "            auto.drag_mouse((ux / 1920, uy / 1080), (955.0 / 1920, 440.0 / 1080), 0.8)\n",
+            "            time.sleep(1)\n",
+            "            for card_x in (420.0, 1500.0):\n",
+            "                # 关键缺失步骤：点选光环卡（左 x≈420 / 右 x≈1500，卡身中部）\n",
+            "                auto.click_element((card_x / 1920, 450.0 / 1080, 120.0 / 1920, 90.0 / 1080), \"crop\")\n",
+            "                time.sleep(1)\n",
+            "                if auto.find_element(\"尚未选择主角光环\", \"text\", include=True, max_retries=1):\n",
+            "                    continue  # 该光环卡未生效，尝试另一张\n",
+            "                if auto.click_element(\"确认\", \"text\", crop=(900.0 / 1920, 920.0 / 1080, 140.0 / 1920, 70.0 / 1080)):\n",
+            "                    time.sleep(3)\n",
+            "                    if not auto.find_element(\"获得主角光环\", \"text\", include=True):\n",
+            "                        log.info(\"主角已指定，点击出战\")\n",
+            "                        auto.click_element(button_crop, \"crop\")\n",
+            "                        time.sleep(2)\n",
+            "                        return True\n",
+            "        log.warning(\"选择主角未完成，等待下一轮重试\")\n",
+            "        return False\n"
+          ]
+        ],
+        [
+          652,
+          652,
+          [
+            "                elif cfg.currencywars_strategy == \"xianzhou\":\n",
+            "                    # 4.7「入画奇航」仙舟舰队连毒体系：桂乃芬/灵砂/黑天鹅追三星，\n",
+            "                    # 椒丘烬煨联动持续伤害，云璃反击，飞霄/寒鸦/雪衣凑仙舟舰队层数。\n",
+            "                    self.sell_characters_xianzhou_strategy()\n",
+            "                    self.buy_xianzhou()\n",
+            "\n",
+            "                elif cfg.currencywars_strategy == \"qianxing\":\n",
+            "                    # 4.7「入画奇航」千星商会+欢愉 全三星运营体系：\n",
+            "                    # 千星商会六人（按上场三星数激活羁绊层级，概率不随等级下降）+\n",
+            "                    # 欢愉（爻光/花火/银狼lv999/火花），低费追三星，核心齐后追三星五费翡翠。\n",
+            "                    self._mark_qianxing_characters()\n",
+            "                    self.sell_characters_qianxing_strategy()\n",
+            "                    self.buy_qianxing()\n",
+            "\n"
+          ]
+        ],
+        [
+          653,
+          654,
+          [
+            "                if cfg.currencywars_strategy in (\"aglaea\", \"xianzhou\") and not self.allow_buy_experience:\n"
+          ]
+        ],
+        [
+          670,
+          671,
+          [
+            "                # xianzhou/qianxing 策略的追星备胎由自身白名单出售逻辑管理，默认出售会误卖追三星的重复卡\n",
+            "                if cfg.currencywars_strategy not in (\"xianzhou\", \"qianxing\"):\n",
+            "                    self.sell_characters()\n"
+          ]
+        ],
+        [
+          733,
+          733,
+          [
+            "\n",
+            "    XIANZHOU_KEEP = {\"椒丘\", \"云璃\", \"飞霄\", \"寒鸦\", \"雪衣\", \"卡芙卡\", \"娜塔莎\", \"桂乃芬\", \"灵砂\", \"黑天鹅\"}\n",
+            "    XIANZHOU_CHASE = (\"桂乃芬\", \"灵砂\", \"黑天鹅\")\n",
+            "    XIANZHOU_CORE = (\"椒丘\", \"云璃\", \"飞霄\", \"寒鸦\", \"雪衣\", \"卡芙卡\", \"娜塔莎\")\n",
+            "\n",
+            "    # 4.7「入画奇航」千星商会+欢愉 全三星运营体系：\n",
+            "    # 千星商会按上场三星成员数激活羁绊（1星刷商店给经验/4星千星宝库/5星特权赋予卡/6星满员），\n",
+            "    # 成员出现概率不随商店等级下降，是官方设计的全三星引擎；欢愉提供幸运一击与阿哈体系。\n",
+            "    # 名字用 OCR 子串匹配，避免「·」「&」「LV.999」等符号识别不稳。\n",
+            "    QIANXING_FRAGMENTS = {\n",
+            "        \"翡翠\": \"翡翠\",\n",
+            "        \"砂金·戏浪\": \"戏浪\",\n",
+            "        \"爻光\": \"爻光\",\n",
+            "        \"知更鸟·晴歌\": \"晴歌\",\n",
+            "        \"托帕&账账\": \"托帕\",\n",
+            "        \"真珠\": \"真珠\",\n",
+            "        \"花火\": \"花火\",\n",
+            "        \"银狼lv999\": \"银狼\",\n",
+            "        \"火花\": \"火花\",\n",
+            "        \"缇宝\": \"缇宝\",\n",
+            "        \"符玄\": \"符玄\",\n",
+            "    }\n",
+            "    QIANXING_KEEP = set(QIANXING_FRAGMENTS.keys())\n",
+            "    # 追三星目标：见一张买一张（游戏自动三合一升星），全部为1~3费\n",
+            "    QIANXING_CHASE = (\"真珠\", \"托帕&账账\", \"火花\", \"花火\", \"知更鸟·晴歌\", \"爻光\", \"银狼lv999\")\n",
+            "    # 核心组件：各买一张\n",
+            "    QIANXING_CORE = (\"翡翠\", \"砂金·戏浪\", \"缇宝\", \"符玄\")\n",
+            "    # 核心齐后的后期追星目标（三星五费）\n",
+            "    QIANXING_LATE_CHASE = (\"翡翠\", \"砂金·戏浪\")\n",
+            "    # 上场优先级（伪费用）与指定站位：千星六人优先上场凑羁绊层级\n",
+            "    QIANXING_DEPLOY = {\n",
+            "        \"翡翠\": (\"10\", None),\n",
+            "        \"砂金·戏浪\": (\"9\", None),\n",
+            "        \"缇宝\": (\"8\", None),\n",
+            "        \"爻光\": (\"8\", None),\n",
+            "        \"知更鸟·晴歌\": (\"7\", None),\n",
+            "        \"托帕&账账\": (\"6\", None),\n",
+            "        \"真珠\": (\"6\", None),\n",
+            "        \"银狼lv999\": (\"5\", \"forward\"),\n",
+            "        \"符玄\": (\"5\", None),\n",
+            "        \"花火\": (\"4\", \"forward\"),\n",
+            "        \"火花\": (\"3\", \"forward\"),\n",
+            "    }\n",
+            "\n",
+            "    def sell_characters_xianzhou_strategy(self):\n",
+            "        \"\"\"仙舟策略：只保留白名单角色；白名单重复卡是追三星的存货，一律保留。\"\"\"\n",
+            "        for idx, char in enumerate(self.prepare_characters):\n",
+            "            if char.name and char.name not in self.XIANZHOU_KEEP:\n",
+            "                log.info(f\"准备席角色 {char.name} 不在仙舟白名单，尝试出售\")\n",
+            "                if self._sell_single_character(idx):\n",
+            "                    self.prepare_characters[idx] = CurrencyWarsCharacter(None, None)\n",
+            "\n",
+            "    def buy_xianzhou(self):\n",
+            "        \"\"\"仙舟策略购买：追三星目标每张都买，核心组件各买一张，凑齐核心后开放买经验。\"\"\"\n",
+            "        shop_button_crop = (1591 / 1920, 958 / 1080, 66 / 1920, 46 / 1080)\n",
+            "        shop_crop = (344 / 1920, 19 / 1080, 1370 / 1920, 526 / 1080)\n",
+            "        log.info(\"打开商店购买角色\")\n",
+            "        auto.click_element(shop_button_crop, \"crop\")\n",
+            "        time.sleep(2)\n",
+            "        money = self.check_money()\n",
+            "        shop_scan_dirty = True\n",
+            "\n",
+            "        def refresh_shop_scan_if_needed():\n",
+            "            nonlocal shop_scan_dirty\n",
+            "            if shop_scan_dirty:\n",
+            "                self._get_ocr_texts_in_crop(shop_crop)\n",
+            "                shop_scan_dirty = False\n",
+            "\n",
+            "        core_done = lambda: all(self.has_tracked_character(n) for n in (\"椒丘\", \"云璃\"))\n",
+            "        while True:\n",
+            "            refresh_shop_scan_if_needed()\n",
+            "            bought = False\n",
+            "            # 追三星目标：见一张买一张（游戏自动三合一升星）\n",
+            "            for name in self.XIANZHOU_CHASE:\n",
+            "                if self.can_afford_character(money, name) and self.try_buy_character(name):\n",
+            "                    log.info(f\"追星购买 {name}\")\n",
+            "                    bought = True\n",
+            "                    money = self.spend_character_purchase_cost(money, name)\n",
+            "                    shop_scan_dirty = True\n",
+            "            if bought:\n",
+            "                continue\n",
+            "            # 核心组件：各买一张\n",
+            "            for name in self.XIANZHOU_CORE:\n",
+            "                if not self.has_tracked_character(name) and self.can_afford_character(money, name) and self.try_buy_character(name):\n",
+            "                    bought = True\n",
+            "                    money = self.spend_character_purchase_cost(money, name)\n",
+            "                    shop_scan_dirty = True\n",
+            "            if bought:\n",
+            "                continue\n",
+            "            if core_done():\n",
+            "                self.allow_buy_experience = True\n",
+            "            # 有闲钱继续刷新找追星卡\n",
+            "            if money >= 5:\n",
+            "                auto.press_key('d')\n",
+            "                log.info(\"刷新角色列表\")\n",
+            "                time.sleep(1)\n",
+            "                money -= 2\n",
+            "                shop_scan_dirty = True\n",
+            "            else:\n",
+            "                break\n",
+            "        # 关闭商店\n",
+            "        log.info(\"关闭商店\")\n",
+            "        auto.click_element(shop_button_crop, \"crop\")\n",
+            "        time.sleep(2)\n",
+            "        self.check_character_status()\n",
+            "\n",
+            "    def _qianxing_canonical(self, name: Optional[str]) -> Optional[str]:\n",
+            "        \"\"\"将 OCR 识别到的角色名映射为千星策略的规范名（子串匹配，未命中返回 None）\"\"\"\n",
+            "        if not isinstance(name, str):\n",
+            "            return None\n",
+            "        for canonical, fragment in self.QIANXING_FRAGMENTS.items():\n",
+            "            if fragment in name:\n",
+            "                return canonical\n",
+            "        return None\n",
+            "\n",
+            "    def _mark_qianxing_characters(self):\n",
+            "        \"\"\"按规范名标记三个区域已拥有的千星策略角色\"\"\"\n",
+            "        for chars in (self.forward_characters, self.backward_characters, self.prepare_characters):\n",
+            "            for char in chars:\n",
+            "                if char and char.name:\n",
+            "                    canonical = self._qianxing_canonical(char.name)\n",
+            "                    if canonical:\n",
+            "                        self.mark_tracked_character(canonical)\n",
+            "\n",
+            "    def sell_characters_qianxing_strategy(self):\n",
+            "        \"\"\"千星策略：只保留白名单角色；白名单重复卡是追三星的存货，一律保留。\"\"\"\n",
+            "        for idx, char in enumerate(self.prepare_characters):\n",
+            "            if char.name and self._qianxing_canonical(char.name) is None:\n",
+            "                log.info(f\"准备席角色 {char.name} 不在千星白名单，尝试出售\")\n",
+            "                if self._sell_single_character(idx):\n",
+            "                    self.prepare_characters[idx] = CurrencyWarsCharacter(None, None)\n",
+            "\n",
+            "    def buy_qianxing(self):\n",
+            "        \"\"\"千星策略购买：追三星目标每张都买，核心组件各买一张，\n",
+            "        核心齐后开放追三星五费（翡翠/砂金·戏浪），刷新阈值外的钱留给购买经验升级。\"\"\"\n",
+            "        shop_button_crop = (1591 / 1920, 958 / 1080, 66 / 1920, 46 / 1080)\n",
+            "        shop_crop = (344 / 1920, 19 / 1080, 1370 / 1920, 526 / 1080)\n",
+            "        log.info(\"打开商店购买角色\")\n",
+            "        auto.click_element(shop_button_crop, \"crop\")\n",
+            "        time.sleep(2)\n",
+            "        money = self.check_money()\n",
+            "        shop_scan_dirty = True\n",
+            "\n",
+            "        def refresh_shop_scan_if_needed():\n",
+            "            nonlocal shop_scan_dirty\n",
+            "            if shop_scan_dirty:\n",
+            "                self._get_ocr_texts_in_crop(shop_crop)\n",
+            "                shop_scan_dirty = False\n",
+            "\n",
+            "        def try_buy_fragment(canonical: str) -> bool:\n",
+            "            fragment = self.QIANXING_FRAGMENTS[canonical]\n",
+            "            if not self.can_afford_character(money, canonical):\n",
+            "                return False\n",
+            "            if auto.click_element(fragment, \"text\", take_screenshot=False, need_ocr=False, include=True):\n",
+            "                log.info(f\"购买 {canonical}\")\n",
+            "                self.mark_tracked_character(canonical)\n",
+            "                return True\n",
+            "            return False\n",
+            "\n",
+            "        core_done = lambda: all(self.has_tracked_character(n) for n in self.QIANXING_CORE)\n",
+            "        while True:\n",
+            "            refresh_shop_scan_if_needed()\n",
+            "            bought = False\n",
+            "            # 追三星目标：见一张买一张（游戏自动三合一升星）\n",
+            "            chase_targets = list(self.QIANXING_CHASE)\n",
+            "            if core_done():\n",
+            "                # 核心齐后追加三星五费目标\n",
+            "                chase_targets += list(self.QIANXING_LATE_CHASE)\n",
+            "            for name in chase_targets:\n",
+            "                if try_buy_fragment(name):\n",
+            "                    bought = True\n",
+            "                    money = self.spend_character_purchase_cost(money, name)\n",
+            "                    shop_scan_dirty = True\n",
+            "            if bought:\n",
+            "                continue\n",
+            "            # 核心组件：各买一张\n",
+            "            for name in self.QIANXING_CORE:\n",
+            "                if not self.has_tracked_character(name) and try_buy_fragment(name):\n",
+            "                    bought = True\n",
+            "                    money = self.spend_character_purchase_cost(money, name)\n",
+            "                    shop_scan_dirty = True\n",
+            "            if bought:\n",
+            "                continue\n",
+            "            # 有闲钱继续刷新找追星卡\n",
+            "            if money >= 5:\n",
+            "                auto.press_key('d')\n",
+            "                log.info(\"刷新角色列表\")\n",
+            "                time.sleep(1)\n",
+            "                money -= 2\n",
+            "                shop_scan_dirty = True\n",
+            "            else:\n",
+            "                break\n",
+            "        # 关闭商店\n",
+            "        log.info(\"关闭商店\")\n",
+            "        auto.click_element(shop_button_crop, \"crop\")\n",
+            "        time.sleep(2)\n",
+            "        self.check_character_status()\n"
+          ]
+        ],
+        [
+          1991,
+          1991,
+          [
+            "                elif \"梦境交织\" in result or \"交织\" in result:\n",
+            "                    # 4.7 新事件：选择2名角色共舞。游戏会预选一名角色进左侧槽位，\n",
+            "                    # 因此只点击右侧候选卡（大丽花位）补足第二名，再确认。\n",
+            "                    log.info(\"检测到梦境交织（4.7 新事件），尝试选择\")\n",
+            "                    confirm_pos = auto.find_element(\"确认选择\", \"text\", crop=(1300.0 / 1920, 545.0 / 1080, 375.0 / 1920, 65.0 / 1080))\n",
+            "                    if confirm_pos:\n",
+            "                        auto.click_element((1057.0 / 1920, 180.0 / 1080, 218.0 / 1920, 270.0 / 1080), \"crop\")\n",
+            "                        time.sleep(0.5)\n",
+            "                        auto.click_element(\"确认选择\", \"text\", crop=(1300.0 / 1920, 545.0 / 1080, 375.0 / 1920, 65.0 / 1080))\n"
+          ]
+        ],
+        [
+          2419,
+          2419,
+          [
+            "                # 保存调试截图，用于排查补给选择界面（如星徽秘典）的适配问题\n",
+            "                timestamp = time.strftime(\"%Y%m%d_%H%M%S\")\n",
+            "                os.makedirs(\"./debug\", exist_ok=True)\n",
+            "                debug_path = f\"./debug/currency_wars_box_{timestamp}.png\"\n",
+            "                try:\n",
+            "                    auto.take_screenshot()\n",
+            "                    auto.screenshot.save(debug_path)\n",
+            "                    log.warning(f\"已保存补给选择界面调试截图至 {debug_path}\")\n",
+            "                except Exception as e:\n",
+            "                    log.warning(f\"保存调试截图失败：{e}\")\n"
+          ]
+        ],
+        [
+          2477,
+          2477,
+          [
+            "                elif cfg.currencywars_strategy == \"qianxing\":\n",
+            "                    self.mark_tracked_character(self._qianxing_canonical(name))\n"
+          ]
+        ],
+        [
+          2546,
+          2546,
+          [
+            "\n",
+            "            elif cfg.currencywars_strategy == \"qianxing\":\n",
+            "                qianxing_canonical = self._qianxing_canonical(name)\n",
+            "                if qianxing_canonical:\n",
+            "                    self.mark_tracked_character(qianxing_canonical)\n",
+            "                    override_money, override_pos = self.QIANXING_DEPLOY.get(qianxing_canonical, (None, None))\n",
+            "                    if override_money:\n",
+            "                        money = override_money\n",
+            "                    if override_pos:\n",
+            "                        cpos = override_pos\n"
+          ]
+        ],
+        [
+          2792,
+          2792,
+          [
+            "            elif cfg.currencywars_strategy == \"qianxing\":\n",
+            "                # 千星策略投资环境优先级：概念股直接送千星/欢愉角色并提高刷出概率，\n",
+            "                # 人才下沉让商店出2星角色（三星更快），经济类支撑升级与追星。\n",
+            "                qianxing_white_list = ('千星商会概念股', '欢愉概念股', '人才下沉', '人才储备', '人才引进', '长线利好', '刷刷刷',\n",
+            "                                       '增发货币', '成功经验', '策略大师', '青梅牛马', '二手市场', '过剩经费', '火药味', '头彩',\n",
+            "                                       '尾彩', '彩虹时代', '黄金时代', '蓝海', '轮岗', '战力飙升', '战力提升', '人身意外险',\n",
+            "                                       '千星商会邀请', '欢愉邀请', '经验到账', '成长基金', '赌神')\n",
+            "                for index, texts in enumerate(option_texts):\n",
+            "                    matched_text = self._find_text_in_texts(texts, qianxing_white_list, include=True)\n",
+            "                    if matched_text:\n",
+            "                        auto.click_element(button_positions_click[index], 'crop')\n",
+            "                        log.info(f\"检测到{matched_text}选项，尝试点击\")\n",
+            "                        has_choose = True\n",
+            "                        break\n",
+            "\n"
+          ]
+        ]
+      ]
+    },
+    "tests/test_module/test_background_input.py": {
+      "sha256": "852bf9d78a64a33966c225ef52d25dc6a80e8b4247fdaa596ff6656168f44f90",
+      "edits": [
+        [
+          169,
+          170,
+          [
+            "    monkeypatch.setattr(module,'time',SimpleNamespace(monotonic=lambda:clock.now,\n",
+            "                                                    perf_counter=lambda:clock.now,sleep=sleep))\n"
+          ]
+        ],
+        [
+          200,
+          200,
+          [
+            "\n",
+            "\n",
+            "def test_modifier_click_keeps_alt_until_click_and_cleans_session(backend):\n",
+            "    b = backend\n",
+            "    assert b.input.mouse_click_with_key(350, 450, 'alt') is True\n",
+            "    down, up = posts(b.api, 0x104), posts(b.api, 0x105)\n",
+            "    click, release = posts(b.api, 0x201), posts(b.api, 0x202)\n",
+            "    assert len(down) == len(up) == len(click) == len(release) == 1\n",
+            "    assert b.api.events.index(down[0]) < b.api.events.index(click[0])\n",
+            "    assert b.api.events.index(release[0]) < b.api.events.index(up[0])\n",
+            "    assert click[0][4] == 250 | (250 << 16)\n",
+            "    assert not b.input._keys and not b.input._mouse_down and b.input._session is None\n",
+            "    assert b.api.cursor() == (7, 9)\n",
+            "\n",
+            "\n",
+            "@pytest.mark.parametrize('interruption', ['pause', 'stop', 'error'])\n",
+            "def test_modifier_click_interruption_releases_alt_without_bare_click(backend, interruption):\n",
+            "    b = backend\n",
+            "    def interrupt(message, *_):\n",
+            "        if message == 0x104:\n",
+            "            if interruption == 'pause':\n",
+            "                b.ctl.paused = True\n",
+            "            elif interruption == 'stop':\n",
+            "                b.ctl.cancelled = True\n",
+            "            else:\n",
+            "                raise OSError('modifier failed')\n",
+            "    b.api.on_post = interrupt\n",
+            "    if interruption == 'pause':\n",
+            "        assert b.input.mouse_click_with_key(350, 450, 'alt') is False\n",
+            "    else:\n",
+            "        with pytest.raises(RunStopRequested if interruption == 'stop' else OSError):\n",
+            "            b.input.mouse_click_with_key(350, 450, 'alt')\n",
+            "    assert posts(b.api, 0x105)\n",
+            "    assert not posts(b.api, 0x201)\n",
+            "    assert not b.input._keys and b.input._session is None\n",
+            "\n",
+            "\n",
+            "def test_modifier_click_failure_after_mouse_down_releases_both(backend):\n",
+            "    b = backend\n",
+            "    def fail(message, *_):\n",
+            "        if message == 0x201:\n",
+            "            raise OSError('click failed')\n",
+            "    b.api.on_post = fail\n",
+            "    with pytest.raises(OSError, match='click failed'):\n",
+            "        b.input.mouse_click_with_key(350, 450, 'alt')\n",
+            "    assert posts(b.api, 0x105) and posts(b.api, 0x202)\n",
+            "    assert not b.input._keys and not b.input._mouse_down and b.input._session is None\n"
+          ]
+        ],
+        [
+          925,
+          926,
+          [
+            "@pytest.mark.parametrize('button,down,up,mask', [('left', 0x201, 0x202, 1), ('right', 0x204, 0x205, 2)])\n",
+            "def test_attack_in_captured_view_does_not_reuse_old_ui_position(backend, button, down, up, mask):\n"
+          ]
+        ],
+        [
+          930,
+          933,
+          [
+            "    assert b.input.press_mouse(button=button)\n",
+            "    assert len(posts(b.api, down)) == len(posts(b.api, up)) == 1\n",
+            "    assert posts(b.api, down)[0][3] == mask\n",
+            "    assert posts(b.api, down)[0][4] == 959 | (539 << 16)\n"
+          ]
+        ],
+        [
+          948,
+          948,
+          [
+            "@pytest.mark.parametrize('phase', ['entry', 'pause', 'prepare', 'before_down'])\n",
+            "def test_press_deadline_prevents_stale_click(backend, phase):\n",
+            "    b = backend\n",
+            "    deadline = 1.0\n",
+            "    if phase == 'entry':\n",
+            "        b.clock.now = deadline\n",
+            "    elif phase == 'pause':\n",
+            "        b.ctl.paused = True\n",
+            "        b.ctl.on_checkpoint = lambda: setattr(b.clock, 'now', deadline)\n",
+            "    elif phase == 'prepare':\n",
+            "        deadline = .1  # _prepare_mouse 的空闲等待会超过这次动作的有效期。\n",
+            "    else:\n",
+            "        b.api.on_move = lambda _: setattr(b.clock, 'now', deadline)\n",
+            "    assert b.input.press_mouse(.02, button='right', deadline=deadline, pause=False) is False\n",
+            "    assert not posts(b.api, 0x204) and not posts(b.api, 0x205)\n",
+            "    assert not b.input._mouse_down and b.input._session is None\n",
+            "\n",
+            "\n"
+          ]
+        ],
+        [
+          949,
+          950,
+          [
+            "@pytest.mark.parametrize('button,down,up', [('left', 0x201, 0x202), ('right', 0x204, 0x205)])\n",
+            "def test_captured_attack_interruption_releases_and_keeps_user_window(backend, failure, button, down, up):\n"
+          ]
+        ],
+        [
+          955,
+          956,
+          [
+            "        if message == down:\n"
+          ]
+        ],
+        [
+          961,
+          962,
+          [
+            "        assert b.input.press_mouse(button=button) is False\n"
+          ]
+        ],
+        [
+          964,
+          966,
+          [
+            "            b.input.press_mouse(button=button)\n",
+            "    assert len(posts(b.api, down)) == len(posts(b.api, up)) == 1\n"
+          ]
+        ]
+      ]
+    },
+    "tests/test_module/test_screen_navigation.py": {
+      "sha256": "2028b8ebf8e011b8a3bd1c8277e8cffd2f2104da3d2ac1c368bf218fd2003aa4",
+      "edits": [
+        [
+          26,
+          26,
+          [
+            "from PIL import Image\n"
+          ]
+        ],
+        [
+          86,
+          87,
+          [
+            "        self.screenshot = Image.new(\"RGB\", (1920, 1080))\n"
+          ]
+        ],
+        [
+          187,
+          192,
+          [
+            "    for target in (\"guide3\", \"main\"):\n",
+            "        for error in (_InputInterrupted(\"游戏窗口已最小化（已等待 60 秒）\"), _GameWindowLost(\"游戏进程已退出\")):\n",
+            "            auto.find_element = MagicMock(side_effect=error)\n",
+            "            with pytest.raises(type(error)):\n",
+            "                screen.check_screen(target)\n",
+            "            auto.find_element.assert_called_once()\n",
+            "            if target == \"main\":\n",
+            "                assert auto.screenshot.size == (1920, 1080)\n"
+          ]
+        ]
+      ]
+    },
+    "tests/test_tasks/test_currency_wars_start.py": {
+      "sha256": "120b0dd2a4bb99d6787e4e26557e017af81921df78682f3ae144411f9079a4b6",
+      "edits": [
+        [
+          106,
+          107,
+          [
+            "        # 不应尝试开局（等待开局按钮）；对局内恢复逻辑允许更早的界面探测\n",
+            "        self.assertFalse(any(\n",
+            "            call.args and '开始对局' in str(call.args[0])\n",
+            "            for call in self.module.auto.find_element.call_args_list\n",
+            "        ))\n"
+          ]
+        ]
+      ]
+    },
+    "tests/test_utils/test_runs.py": {
+      "sha256": "9d428a8fb17b588ddddf54a4a6d4c7bb850e7484f079da9f10ebfefda4961904",
+      "edits": [
+        [
+          100,
+          100,
+          [
+            "\n",
+            "    def test_finish_persists_noted_metadata(self, workdir):\n",
+            "        session = _begin(task=\"treasure\")\n",
+            "        session.note(treasure={\"opened\": [\"a\"], \"pending\": [\"b\"]})\n",
+            "        session.finish(runs.EXIT_OK)\n",
+            "        assert runs.load_run(session.run_id)[\"treasure\"] == {\n",
+            "            \"opened\": [\"a\"], \"pending\": [\"b\"]\n",
+            "        }\n"
+          ]
+        ]
+      ]
+    },
+    "utils/runs.py": {
+      "sha256": "b67d6c3e51bc75b728c112ce0dde4d92a9398232c6da65ebc54e5bafa014ce32",
+      "edits": [
+        [
+          447,
+          448,
+          [
+            "        \"\"\"登记收尾时要写入的字段，以 finish 时为准。\"\"\"\n"
+          ]
+        ],
+        [
+          512,
+          512,
+          [
+            "        # 保留任务附带的进度元数据（例如宝箱路线的 opened/unresolved/pending）。\n",
+            "        # 最终状态字段仍由下面的收尾结果统一覆盖。\n",
+            "        metadata = {\n",
+            "            key: value for key, value in self._pending.items()\n",
+            "            if key not in {\"status\", \"reason\", \"error\", \"screenshot\"}\n",
+            "        }\n",
+            "        self.record.update(metadata)\n"
+          ]
+        ]
+      ]
+    },
+    "utils/tasks.py": {
+      "sha256": "8e9554c280d3fb136a61d7541b6189a30d1984f3450d887f5c0c1c8402d1465d",
+      "edits": [
+        [
+          25,
+          25,
+          [
+            "    \"treasure\": \"普通宝箱路线\",\n",
+            "    \"treasure_nearby\": \"开启附近普通宝箱\",\n",
+            "    \"navigate\": \"前往地图目标\",\n"
+          ]
+        ],
+        [
+          63,
+          63,
+          [
+            "    \"treasure\",\n",
+            "    \"treasure_nearby\",\n",
+            "    \"navigate\",\n"
+          ]
+        ]
+      ]
+    }
+  }
+}

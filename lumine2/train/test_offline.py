@@ -34,3 +34,21 @@ def test_merge(tmp_path):
     assert actual["mtp.test"].view(torch.uint8).numpy().tobytes() == mtp.view(torch.uint8).numpy().tobytes()
     assert report["mtp_tensors_byte_verified"] == 1
     assert (out / "config.json").read_text() == "{}"
+
+
+def test_recorder_manifest(tmp_path):
+    dataset = tmp_path / "built_dataset"
+    dataset.mkdir()
+    action = format_action_text({"action": {"slices": ["W"] * 6}})
+    rows = [
+        {"episode": f"session_1/{i}", "image": f"session_1/{i}.jpg", "action": action}
+        for i in range(2)
+    ]
+    manifest = dataset / "train.jsonl"
+    manifest.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    windows = HsrWindowDataset(manifest, dataset, 16, 8)
+    assert len(windows) == 2
+    for i, window in enumerate(windows):
+        row, = window.rows
+        assert Path(row["frame"]) == tmp_path.resolve() / rows[i]["image"]
+        assert format_action_text(row) == action
