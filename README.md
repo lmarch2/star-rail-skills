@@ -2,6 +2,14 @@
 
 面向想用 Codex 推进任务、研究游戏视觉控制或复现实验的玩家和开发者。
 
+## 第一次使用
+
+**[打开中文使用指南](docs/usage.md)**，内含可复制的 PowerShell 命令、安装检查、任务指令和常见问题。
+
+1. 在运行游戏的 Windows 电脑上[下载仓库并安装技能](docs/usage.md#下载仓库)。
+2. 用 Codex 打开仓库，先[只读检查一次游戏画面](docs/usage.md#给-codex-下指令)，再按需发送宝箱、常驻活动或货币战争指令。
+3. 只想跑脚本可直接看[截图与录制](docs/usage.md#截图与录制)。只想试训练流程可直接运行[离线样例](lumine2/README.md)。
+
 | 我想做什么 | 入口 |
 | --- | --- |
 | 在 Windows 上安装三月七和 Lumine 2 扩展 | [安装说明与版本](windows/) · [三月七技能](windows/March7thAssistant/SKILL.md) |
